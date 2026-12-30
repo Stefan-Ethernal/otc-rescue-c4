@@ -13,6 +13,8 @@ import { HealthController } from './common/health.controller.js';
 import { PrismaService } from './common/prisma.service.js';
 import { DesksController } from './desks/desks.controller.js';
 import { DesksService } from './desks/desks.service.js';
+import { TeamController } from './team/team.controller.js';
+import { TeamService } from './team/team.service.js';
 
 @Module({
   controllers: [
@@ -20,6 +22,7 @@ import { DesksService } from './desks/desks.service.js';
     DesksController,
     ClientsController,
     CasesController,
+    TeamController,
     HealthController,
   ],
   providers: [
@@ -27,6 +30,7 @@ import { DesksService } from './desks/desks.service.js';
     AuthService,
     DesksService,
     ClientsService,
+    TeamService,
     CasesService,
     CaseQueriesService,
     { provide: APP_GUARD, useClass: AuthGuard },

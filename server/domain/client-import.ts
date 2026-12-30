@@ -1,6 +1,6 @@
 import { IMPORT_HEADER, IMPORT_MAX_CLIENTS, type ImportLineError } from '../../shared/contract.js';
 import { isCalendarDay } from './consent.js';
-import { parseCsv } from './csv.js';
+import { parseCsv, SEPARATOR_WORDS, separatorOf } from './csv.js';
 
 type Column = (typeof IMPORT_HEADER)[number];
 export type ClientRow = Record<Column, string>;
@@ -17,14 +17,18 @@ export function readClientFile(
   teamIds: ReadonlySet<string>,
   teamOfClient: ReadonlyMap<string, string>,
 ): { rows: ClientRow[]; errors: ImportLineError[] } {
-  const [header, ...records] = parseCsv(text);
+  const separator = separatorOf(text);
+  const [header, ...records] = parseCsv(text, separator);
   const errors: ImportLineError[] = [];
   const rows: ClientRow[] = [];
   const firstLineOf = new Map<string, number>();
 
   const columns = columnsOf(header?.fields ?? []);
   if (!header || header.error || header.line !== 1 || !isExactHeader(header.fields)) {
-    errors.push({ line: 1, message: `The first line must be exactly: ${IMPORT_HEADER.join(',')}` });
+    errors.push({
+      line: 1,
+      message: `The first line must be exactly: ${IMPORT_HEADER.join(separator)}`,
+    });
   }
 
   for (const [index, record] of records.entries()) {
@@ -43,7 +47,7 @@ export function readClientFile(
     if (fields.length !== IMPORT_HEADER.length) {
       errors.push({
         line,
-        message: `The line has ${fields.length} ${fields.length === 1 ? 'field' : 'fields'} instead of ${IMPORT_HEADER.length}. A field that contains a comma must be quoted.`,
+        message: `The line has ${fields.length} ${fields.length === 1 ? 'field' : 'fields'} instead of ${IMPORT_HEADER.length}. A field that contains a ${SEPARATOR_WORDS[separator]} must be quoted.`,
       });
       continue;
     }
@@ -84,7 +88,9 @@ function problemsOf(
   const { id, name, jurisdiction, consentExpiresOn, teamId } = row;
 
   if (Object.values(row).some((v) => /[\0\uFFFD]/.test(v))) {
-    problems.push('Some characters cannot be read. Save the file as UTF-8.');
+    problems.push(
+      'Some characters cannot be read. Save the file as UTF-8, in Excel as "CSV UTF-8".',
+    );
   }
   if (!id) problems.push('The id is missing.');
   else if (id.length > ID_MAX_LENGTH)

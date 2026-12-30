@@ -1,39 +1,13 @@
-import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import type { CaseDto } from '../../shared/contract';
 import { Caller, expectError, useServer } from '../support/client';
+import { query as queryDatabase, readTables as readDatabase, type Tables } from '../support/tables';
 import { migrate, restoreDatabase, serve, testDatabaseUrl } from '../support/test-server';
 
-/** What people entered, as it was before and after the upgrade. */
-const before: Record<string, unknown[]> = {};
-const TABLES = {
-  team: 'id',
-  app_user: 'id',
-  session: 'token_hash',
-  desk: 'id',
-  desk_fee_tier: 'desk_id, up_to',
-  client: 'id',
-  trade_case: 'number',
-  case_event: 'id',
-};
-
-async function query(sql: string): Promise<unknown[]> {
-  const client = new pg.Client({ connectionString: testDatabaseUrl('upgrade') });
-  await client.connect();
-  try {
-    return (await client.query(sql)).rows as unknown[];
-  } finally {
-    await client.end();
-  }
-}
-
-async function readTables(): Promise<Record<string, unknown[]>> {
-  const tables: Record<string, unknown[]> = {};
-  for (const [table, order] of Object.entries(TABLES)) {
-    tables[table] = await query(`SELECT * FROM ${table} ORDER BY ${order}`);
-  }
-  return tables;
-}
+/** What people entered, as it was before the upgrade. */
+const before: Tables = {};
+const query = (sql: string) => queryDatabase('upgrade', sql);
+const readTables = () => readDatabase('upgrade');
 
 // The tests follow one another on one database, like the first day with the new version.
 useServer('upgrade', 3105, async (purpose, port) => {
@@ -49,7 +23,7 @@ const caseOf = async (caller: Caller, id: string) =>
 describe('the database of version 1.0.0', () => {
   it('keeps everything that people entered', async () => {
     const after = await readTables();
-    for (const table of Object.keys(TABLES)) {
+    for (const table of Object.keys(before)) {
       expect(before[table]!.length).toBeGreaterThan(0);
       expect(after[table]).toHaveLength(before[table]!.length);
       expect(after[table]).toMatchObject(before[table]!);

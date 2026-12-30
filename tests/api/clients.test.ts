@@ -69,6 +69,14 @@ describe('the import', () => {
     expect(body).toHaveLength(13);
   });
 
+  it('takes the file of an Excel that separates by semicolons', async () => {
+    const file =
+      'id;name;jurisdiction;consentExpiresOn;teamId\r\nclient-41;"Zürich Partner; Söhne AG";CH;2028-12-31;team-south\r\n';
+    expect((await adam.post('/clients/import', file)).body).toEqual({ created: 1, updated: 0 });
+    const { body } = await sami.get<ClientDto[]>('/clients');
+    expect(body.at(-1)).toMatchObject({ id: 'client-41', name: 'Zürich Partner; Söhne AG' });
+  });
+
   it('imports nothing when any line is wrong, and names every wrong line', async () => {
     const file = `${HEADER}client-50,Good,DE,2030-01-01,team-north\nclient-01,Moved,DE,2030-01-01,team-south\nclient-51,,DE,2030-01-01,team-north\n`;
     const { details } = expectError(

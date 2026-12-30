@@ -7,6 +7,7 @@ import {
 import { CaseTable } from '../components/CaseTable';
 import { Empty, LoadError, Loading, PageHeader, Pagination } from '../components/ui';
 import { formatAmount } from '../format';
+import { hasEverOwned } from '../ownership';
 import { useCases } from '../queries';
 import { useUser } from '../session';
 
@@ -16,7 +17,7 @@ export function ApprovalsPage() {
   const page = Math.max(1, Math.trunc(Number(params.get('page'))) || 1);
   const { data, error, refetch } = useCases({ status: 'PENDING', page });
 
-  const isOwn = (c: CaseSummaryDto) => c.createdBy.id === user.id;
+  const isOwn = (c: CaseSummaryDto) => hasEverOwned(c, user.id);
   const isApproved = (c: CaseSummaryDto) => c.approvals.some((a) => a.by.id === user.id);
   const toDecide = data?.items.filter((c) => !isOwn(c) && !isApproved(c)) ?? [];
   const approved = data?.items.filter(isApproved) ?? [];
@@ -55,8 +56,10 @@ export function ApprovalsPage() {
           )}
           {own.length > 0 && (
             <section className="section">
-              <h2>Created by you</h2>
-              <p className="muted">Another approver of your team has to decide on these.</p>
+              <h2>Created or owned by you</h2>
+              <p className="muted">
+                You own these or have owned them, so another approver of your team has to decide.
+              </p>
               <CaseTable cases={own} />
             </section>
           )}

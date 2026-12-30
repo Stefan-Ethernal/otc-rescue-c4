@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import {
   type CaseDto,
   type CaseEventType,
+  type HandoverDto,
   NOTE_MAX_LENGTH,
   type UserDto,
 } from '../../../shared/contract';
@@ -27,19 +28,27 @@ import {
   formatTime,
   parseTypedAmount,
 } from '../format';
-import { useCase, useCaseChanged, useDesks, useTeamName } from '../queries';
+import { everOwners, hasEverOwned } from '../ownership';
+import { useCase, useCaseChanged, useDesks, useTeam, useTeamName } from '../queries';
 import { useUser } from '../session';
-import { EVENT_WORDS, listNames, reasonSentence } from '../words';
+import { EVENT_WORDS, listNames, reasonSentence, ROLE_WORDS } from '../words';
 
-type Action = 'approve' | 'reject' | 'settle' | 'cancel';
+type Action = 'approve' | 'reject' | 'settle' | 'cancel' | 'handOver';
+
+/** What a person fills in. Only what the action asks for is used. */
+interface Input {
+  note: string;
+  amount: string;
+  receiverId: string;
+}
 
 interface ActionWords {
   button: string;
   title: string;
-  explanation: (c: CaseDto) => string;
+  explanation: (c: CaseDto, user: UserDto) => string;
   confirm: string;
   note?: { label: string; required: boolean };
-  run: (c: CaseDto, note: string, amount: string) => Promise<CaseDto>;
+  run: (c: CaseDto, input: Input) => Promise<CaseDto>;
 }
 
 const ACTIONS: Record<Action, ActionWords> = {
@@ -61,7 +70,7 @@ const ACTIONS: Record<Action, ActionWords> = {
       'A settlement cannot be undone, and with the first one the case can no longer be cancelled.',
     confirm: 'Settle',
     note: { label: 'Reference of the settlement', required: true },
-    run: ({ id }, note, amount) => api.settle(id, amount, note),
+    run: ({ id }, { note, amount }) => api.settle(id, amount, note),
   },
   reject: {
     button: 'Reject',
@@ -69,7 +78,7 @@ const ACTIONS: Record<Action, ActionWords> = {
     explanation: () => 'A rejected case is final. Whoever created it sees your reason.',
     confirm: 'Reject',
     note: { label: 'Reason', required: true },
-    run: ({ id }, note) => api.reject(id, note),
+    run: ({ id }, { note }) => api.reject(id, note),
   },
   cancel: {
     button: 'Cancel case',
@@ -77,7 +86,19 @@ const ACTIONS: Record<Action, ActionWords> = {
     explanation: () => 'A cancelled case is final.',
     confirm: 'Cancel the case',
     note: { label: 'Reason (optional)', required: false },
-    run: ({ id }, note) => api.cancel(id, note),
+    run: ({ id }, { note }) => api.cancel(id, note),
+  },
+  handOver: {
+    button: 'Hand over',
+    title: 'Hand this case over',
+    explanation: (c, user) =>
+      'The new owner looks after the case from now on.' +
+      (c.owner.id === user.id && user.role === 'TRADER'
+        ? ' You can then no longer cancel it or hand it over.'
+        : ''),
+    confirm: 'Hand over',
+    note: { label: 'Note (optional)', required: false },
+    run: ({ id }, { note, receiverId }) => api.handOver(id, receiverId, note),
   },
 };
 
@@ -98,27 +119,40 @@ function doneWords(done: CaseEventType, c: CaseDto): string {
         : 'The case is settled.';
     case 'CANCELLED':
       return 'The case is cancelled.';
+    case 'HANDED_OVER':
+      return `The case is handed over. ${c.owner.name} owns it now.`;
   }
 }
+
+const BUTTON_KINDS: Record<Action, string> = {
+  approve: 'button-primary',
+  settle: 'button-primary',
+  handOver: '',
+  reject: 'button-danger',
+  cancel: 'button-danger',
+};
 
 const missingApprovals = (c: CaseDto) =>
   c.status === 'PENDING' ? c.approvalsNeeded - c.approvals.length : 0;
 const hasApproved = (c: CaseDto, user: UserDto) => c.approvals.some((a) => a.by.id === user.id);
+const handoversOf = (c: CaseDto) => c.handovers ?? [];
 const leftOf = (c: CaseDto) => amountLeft(c.amount, c.settledAmount);
 
 /** What the server would let the person do. It decides itself; this only spares them the attempt. */
 function actionsFor(c: CaseDto, user: UserDto): Action[] {
   if (user.role === 'ADMIN') return [];
-  const isOwn = c.createdBy.id === user.id;
+  const isOwner = c.owner.id === user.id;
   const isApprover = user.role === 'APPROVER';
   const actions: Action[] = [];
-  if (c.status === 'PENDING' && isApprover && !isOwn) {
+  if (c.status === 'PENDING' && isApprover && !hasEverOwned(c, user.id)) {
     if (!hasApproved(c, user)) actions.push('approve');
     actions.push('reject');
   }
   if (c.status === 'APPROVED' || c.status === 'PARTIALLY_SETTLED') actions.push('settle');
-  if ((c.status === 'PENDING' || c.status === 'APPROVED') && (isApprover || isOwn)) {
-    actions.push('cancel');
+  const isFinished = ['REJECTED', 'SETTLED', 'CANCELLED'].includes(c.status);
+  if (!isFinished && (isApprover || isOwner)) {
+    actions.push('handOver');
+    if (c.status !== 'PARTIALLY_SETTLED') actions.push('cancel');
   }
   return actions;
 }
@@ -179,6 +213,7 @@ function CaseView({ c }: { c: CaseDto }) {
               ['Desk', c.deskName],
               ['Fee', `${formatMoney(c.feeAmount, c.currency)} (${c.feePct}%)`],
               ['Team', teamName(c.teamId)],
+              ['Owner', c.owner.id === user.id ? `${c.owner.name} (you)` : c.owner.name],
               ['Created', `${formatTime(c.createdAt)} by ${c.createdBy.name}`],
             ]}
           />
@@ -192,7 +227,7 @@ function CaseView({ c }: { c: CaseDto }) {
                   <button
                     key={name}
                     type="button"
-                    className={`button ${name === 'approve' || name === 'settle' ? 'button-primary' : 'button-danger'}`}
+                    className={`button ${BUTTON_KINDS[name]}`}
                     onClick={() => setAction(name)}
                   >
                     {ACTIONS[name].button}
@@ -210,7 +245,9 @@ function CaseView({ c }: { c: CaseDto }) {
                 <strong>
                   {EVENT_WORDS[event.type]}
                   {event.type === 'SETTLED' &&
-                    `: ${formatMoney(settlementOf(c, index).amount, c.currency)}`}
+                    `: ${formatMoney(c.settlements[nthOfItsType(c, index)]!.amount, c.currency)}`}
+                  {event.type === 'HANDED_OVER' &&
+                    handoverWords(handoversOf(c)[nthOfItsType(c, index)]!)}
                 </strong>
                 <span className="muted">
                   {formatTime(event.at)} · {event.by.name}
@@ -218,7 +255,11 @@ function CaseView({ c }: { c: CaseDto }) {
                 {event.note && (
                   <blockquote>
                     <span className="muted">
-                      {event.type === 'SETTLED' ? 'Reference: ' : 'Reason: '}
+                      {event.type === 'SETTLED'
+                        ? 'Reference: '
+                        : event.type === 'HANDED_OVER'
+                          ? 'Note: '
+                          : 'Reason: '}
                     </span>
                     {event.note}
                   </blockquote>
@@ -243,18 +284,20 @@ function CaseView({ c }: { c: CaseDto }) {
   );
 }
 
-/** The settlements and the events of this type tell of the same things in the same order. */
-function settlementOf(c: CaseDto, eventIndex: number) {
-  const before = c.events.slice(0, eventIndex).filter((e) => e.type === 'SETTLED').length;
-  return c.settlements[before]!;
+/** The settlements and the events of that type tell of the same things in the same order; so do the handovers. */
+function nthOfItsType(c: CaseDto, eventIndex: number): number {
+  const { type } = c.events[eventIndex]!;
+  return c.events.slice(0, eventIndex).filter((e) => e.type === type).length;
 }
+
+const handoverWords = ({ from, to }: HandoverDto) => ` from ${from.name} to ${to.name}`;
 
 /** Who has approved and what is still missing. */
 function Approvals({ c }: { c: CaseDto }) {
   const missing = missingApprovals(c);
   if (c.approvalsNeeded === 0) return null;
   const isOldRule = ['APPROVED', 'PARTIALLY_SETTLED', 'SETTLED'].includes(c.status);
-  const excluded = [c.createdBy, ...c.approvals.map((a) => a.by)].map((p) => p.name);
+  const excluded = [...everOwners(c), ...c.approvals.map((a) => a.by)].map((p) => p.name);
   return (
     <section className="progress" aria-label="Approvals">
       <h2>
@@ -315,13 +358,18 @@ function Settled({ c }: { c: CaseDto }) {
 }
 
 function nextStep(c: CaseDto, user: UserDto): string | null {
-  const isOwn = c.createdBy.id === user.id;
   if (c.status === 'PENDING') {
     if (user.role === 'APPROVER') {
-      if (isOwn) {
+      if (hasEverOwned(c, user.id)) {
+        const why =
+          c.createdBy.id === user.id
+            ? 'You created this case'
+            : c.owner.id === user.id
+              ? 'You own this case'
+              : 'You have owned this case';
         return missingApprovals(c) > 1
-          ? 'You created this case, so two other approvers of your team have to decide.'
-          : 'You created this case, so another approver of your team has to decide.';
+          ? `${why}, so two other approvers of your team have to decide.`
+          : `${why}, so another approver of your team has to decide.`;
       }
       return hasApproved(c, user)
         ? 'You have approved this case. It waits for another approver of your team; until then you can still reject it.'
@@ -350,20 +398,33 @@ function nextStep(c: CaseDto, user: UserDto): string | null {
 const isUnanswered = (error: unknown) =>
   error instanceof ApiError && (error.code === 'CONNECTION' || error.code === 'INTERNAL_ERROR');
 
-/** A settlement that was sent without an answer coming back. `known` is how many settlements the page knew then. */
+/** Something that was sent without an answer coming back, and the case as the page knew it then. */
 interface Attempt {
-  known: number;
-  amount: string;
-  reference: string;
+  before: CaseDto;
+  input: Input;
 }
 
-function wasRecorded({ known, amount, reference }: Attempt, current: CaseDto, user: UserDto) {
-  return current.settlements
-    .slice(known)
-    .some(
-      (s) =>
-        s.by.id === user.id && s.reference === reference && centsOf(s.amount) === centsOf(amount),
-    );
+/**
+ * Whether the server did carry the attempt out. Only for a settlement, which must not count twice, and for a handover,
+ * which a trader may not repeat, since the case is no longer theirs. All other actions are refused the second time.
+ */
+function wasRecorded(action: Action, { before, input }: Attempt, current: CaseDto, user: UserDto) {
+  if (action === 'handOver') {
+    return handoversOf(current)
+      .slice(handoversOf(before).length)
+      .some((h) => h.by.id === user.id && h.to.id === input.receiverId);
+  }
+  return (
+    action === 'settle' &&
+    current.settlements
+      .slice(before.settlements.length)
+      .some(
+        (s) =>
+          s.by.id === user.id &&
+          s.reference === input.note &&
+          centsOf(s.amount) === centsOf(input.amount),
+      )
+  );
 }
 
 function ActionDialog({
@@ -384,24 +445,21 @@ function ActionDialog({
   const [note, setNote] = useState('');
   // Stays as it was shown when others settle a part meanwhile: nobody confirms an amount that they did not see.
   const [typedAmount, setTypedAmount] = useState(() => formatAmount(leftOf(c)));
+  const [receiverId, setReceiverId] = useState('');
   const [showProblem, setShowProblem] = useState(false);
   const unanswered = useRef<Attempt | null>(null);
   const amount = action === 'settle' ? parseTypedAmount(typedAmount) : null;
   const run = useMutation({
     mutationFn: async () => {
-      if (action !== 'settle') return words.run(c, note.trim(), '');
-      // The answer to the last attempt got lost. If the server did settle then, settling again would count twice.
+      const input = { note: note.trim(), amount: amount ?? '', receiverId };
+      // The answer to the last attempt got lost. The server may have done then what is asked for again now.
       if (unanswered.current) {
         const current = await api.case(c.id);
-        if (wasRecorded(unanswered.current, current, user)) return current;
+        if (wasRecorded(action, unanswered.current, current, user)) return current;
       }
-      unanswered.current = {
-        known: c.settlements.length,
-        amount: amount!,
-        reference: note.trim(),
-      };
+      unanswered.current = { before: c, input };
       try {
-        return await words.run(c, note.trim(), amount!);
+        return await words.run(c, input);
       } catch (error) {
         if (!isUnanswered(error)) unanswered.current = null;
         throw error;
@@ -419,7 +477,9 @@ function ActionDialog({
   const reasons = error instanceof ApiError ? error.reasons : [];
   const isOver =
     error instanceof ApiError &&
-    (error.code === 'INVALID_STATE' || error.code === 'ALREADY_APPROVED');
+    ['INVALID_STATE', 'ALREADY_APPROVED', 'ALREADY_OWNER', 'FORBIDDEN', 'OWN_CASE'].includes(
+      error.code,
+    );
   const amountProblem =
     action !== 'settle'
       ? undefined
@@ -438,12 +498,13 @@ function ActionDialog({
           setShowProblem(true);
           // After a lost answer, less may be left because of this very settlement. Then trying again finds that out.
           const isAmountFine = !amountProblem || (amount && unanswered.current);
-          if (!isMissing && isAmountFine && !run.isPending) run.mutate();
+          const isReceiverFine = action !== 'handOver' || receiverId !== '';
+          if (!isMissing && isAmountFine && isReceiverFine && !run.isPending) run.mutate();
         }}
       >
         <p>
           <strong>{c.id}</strong>: {c.clientName}, {c.side === 'BUY' ? 'buy' : 'sell'} {c.asset} for{' '}
-          {formatMoney(c.amount, c.currency)} with {c.deskName}. {words.explanation(c)}
+          {formatMoney(c.amount, c.currency)} with {c.deskName}. {words.explanation(c, user)}
         </p>
         {action === 'settle' && !isOver && (
           <Field
@@ -467,6 +528,14 @@ function ActionDialog({
             )}
           </Field>
         )}
+        {action === 'handOver' && !isOver && (
+          <ReceiverField
+            c={c}
+            value={receiverId}
+            onChange={setReceiverId}
+            error={showProblem && !receiverId ? 'Choose a person.' : undefined}
+          />
+        )}
         {words.note && !isOver && (
           <Field
             label={words.note.label}
@@ -477,7 +546,7 @@ function ActionDialog({
                 {...ids}
                 rows={action === 'settle' ? 1 : 3}
                 maxLength={NOTE_MAX_LENGTH}
-                autoFocus
+                autoFocus={action !== 'handOver'}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
               />
@@ -530,5 +599,51 @@ function ActionDialog({
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** Who takes the case over: anybody of the team but the owner and those who have approved it. */
+function ReceiverField({
+  c,
+  value,
+  onChange,
+  error,
+}: {
+  c: CaseDto;
+  value: string;
+  onChange: (id: string) => void;
+  error: string | undefined;
+}) {
+  const user = useUser();
+  const { data: team, error: loadError, refetch } = useTeam(true);
+  if (loadError && !team) return <LoadError error={loadError} retry={() => void refetch()} />;
+
+  const isPossible = (id: string) => id !== c.owner.id && !c.approvals.some((a) => a.by.id === id);
+  // Who is chosen stays visible, even when they have become the owner or an approver meanwhile.
+  const people = team?.filter((p) => isPossible(p.id) || p.id === value) ?? [];
+  const chosen = people.find((p) => p.id === value);
+  const approvers = c.approvals.map((a) => a.by.name);
+  const hints = [
+    approvers.length > 0 &&
+      `${listNames(approvers)} ${approvers.length > 1 ? 'have' : 'has'} approved the case and cannot own it.`,
+    c.status === 'PENDING' &&
+      chosen?.role === 'APPROVER' &&
+      !hasEverOwned(c, chosen.id) &&
+      `Once ${chosen.id === user.id ? 'you own' : `${chosen.name} owns`} the case, ${chosen.id === user.id ? 'you' : 'they'} can never approve or reject it.`,
+  ].filter(Boolean);
+  return (
+    <Field label="New owner" hint={hints.join(' ')} error={error}>
+      {(ids) => (
+        <select {...ids} autoFocus value={value} onChange={(event) => onChange(event.target.value)}>
+          <option value="">{team ? 'Choose' : 'Loading…'}</option>
+          {people.map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.name}
+              {person.id === user.id ? ' (you)' : ''}, {ROLE_WORDS[person.role].toLowerCase()}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
   );
 }

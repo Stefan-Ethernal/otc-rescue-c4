@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CaseDto, CasePage, UserDto } from '../../shared/contract.js';
+import { searchKey } from '../../shared/search.js';
 import { ApiError } from '../common/api-error.js';
 import { type Db, PrismaService } from '../common/prisma.service.js';
 import { visibleTo } from '../common/visibility.js';
@@ -57,7 +58,7 @@ export class CaseQueriesService {
   }
 
   async list({ page, pageSize, ...filter }: CaseListQuery, user: UserDto): Promise<CasePage> {
-    const where = this.where(filter, user);
+    const where = await this.where(filter, user);
     const [count] = await this.prisma.$queryRaw<[{ total: number }]>`
       SELECT count(*)::int AS total FROM trade_case c JOIN client ON client.id = c.client_id WHERE ${where}`;
     const { total } = count;
@@ -76,6 +77,7 @@ export class CaseQueriesService {
   }
 
   async exportCsv(filter: CaseFilter, user: UserDto): Promise<string> {
+    const where = await this.where(filter, user);
     const rows = await this.prisma.$queryRaw<ExportRow[]>`
       SELECT c.id, c.created_at AS "createdAt", c.status::text, client.name AS client, c.side::text, c.asset::text,
              c.currency, c.amount::text, desk.name AS desk, c.fee_pct::text AS "feePct",
@@ -88,7 +90,7 @@ export class CaseQueriesService {
       LEFT JOIN LATERAL (
         SELECT note FROM case_event e WHERE e.case_id = c.id ORDER BY e.id DESC LIMIT 1
       ) last_event ON true
-      WHERE ${this.where(filter, user)}
+      WHERE ${where}
       ORDER BY c.created_at DESC, c.number DESC`;
     const lines = rows.map((row) =>
       csvLine([
@@ -112,22 +114,31 @@ export class CaseQueriesService {
   }
 
   /** The list and the export use the same condition, so that the file holds what the screen shows. */
-  private where({ status, deskId, q }: CaseFilter, user: UserDto): Prisma.Sql {
+  private async where({ status, deskId, q, mine }: CaseFilter, user: UserDto): Promise<Prisma.Sql> {
     const { teamId } = visibleTo(user);
     const conditions = [Prisma.sql`true`];
     if (teamId) conditions.push(Prisma.sql`c.team_id = ${teamId}`);
     if (status) conditions.push(Prisma.sql`c.status = ${status}::case_status`);
     if (deskId) conditions.push(Prisma.sql`c.desk_id = ${deskId}`);
-    if (q) conditions.push(Prisma.sql`(${contains('c.id', q)} OR ${contains('client.name', q)})`);
+    if (mine) conditions.push(Prisma.sql`c.owner_id = ${user.id}`);
+    if (q) {
+      // `strpos` and not `LIKE`, in which `%`, `_` and `\` have a meaning.
+      const clientIds = await this.clientsNamed(q, user);
+      conditions.push(
+        Prisma.sql`(strpos(lower(c.id), lower(${q})) > 0 OR c.client_id = ANY(${clientIds}::text[]))`,
+      );
+    }
     return Prisma.join(conditions, ' AND ');
   }
-}
 
-/**
- * Whether the column contains the text, in upper or lower case. Not `ILIKE`, in which `%`, `_` and `\` have a meaning;
- * and with a collation of PostgreSQL's own, so that letters like Ü do not depend on how the database was set up.
- */
-function contains(column: 'c.id' | 'client.name', text: string): Prisma.Sql {
-  return Prisma.sql`strpos(
-    casefold(${Prisma.raw(column)} COLLATE pg_unicode_fast), casefold(${text}::text COLLATE pg_unicode_fast)) > 0`;
+  /** The clients whose name contains the text. Compared here and not in SQL, so that every search follows one rule. */
+  private async clientsNamed(text: string, user: UserDto): Promise<string[]> {
+    const wanted = searchKey(text);
+    if (wanted === '') return [];
+    const clients = await this.prisma.client.findMany({
+      where: visibleTo(user),
+      select: { id: true, name: true },
+    });
+    return clients.filter((c) => searchKey(c.name).includes(wanted)).map((c) => c.id);
+  }
 }

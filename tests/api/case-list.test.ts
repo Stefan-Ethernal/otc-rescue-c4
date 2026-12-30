@@ -61,6 +61,27 @@ describe('the list', () => {
     expect(await ids('', adam)).toHaveLength(4);
   });
 
+  it('finds names without their accents, and with them', async () => {
+    await adam.post(
+      '/clients/import',
+      'id,name,jurisdiction,consentExpiresOn,teamId\nx-1,Café Zoë Holding,DE,2030-01-01,team-north\nx-2,Müller & Söhne,DE,2030-01-01,team-north\nx-3,Straße Ørsted,DE,2030-01-01,team-north\nx-4,Müller South,DE,2030-01-01,team-south',
+    );
+    for (const clientId of ['x-1', 'x-2', 'x-3']) await nora.create({ ...SMALL, clientId });
+    const found = async (text: string) => {
+      const q = `q=${encodeURIComponent(text)}`;
+      const ids = (await nora.cases(q)).items.map((c) => c.clientId);
+      const file = (await nora.get<string>(`/cases/export?${q}`)).text;
+      expect(file.trim().split('\r\n')).toHaveLength(ids.length + 1);
+      return ids;
+    };
+    for (const text of ['cafe zoe', 'CAFÉ ZOË', 'Cafe\u0301 zoe']) {
+      expect(await found(text)).toEqual(['x-1']);
+    }
+    for (const text of ['Muller', 'müller', 'sohne']) expect(await found(text)).toEqual(['x-2']);
+    for (const text of ['STRASSE', 'straße', 'orsted']) expect(await found(text)).toEqual(['x-3']);
+    for (const text of ['cafe  zoe', '\u0301', '%']) expect(await found(text)).toEqual([]);
+  });
+
   it('shows approvals and settlements, and finds what is settled in part', async () => {
     const nadia = await Caller.signIn('nadia');
     const large = (await nora.create({ amount: '2000000' })).body.id;

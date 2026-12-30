@@ -21,6 +21,7 @@ export function CasesPage() {
     status: CASE_STATUSES.find((s) => s === params.get('status')),
     deskId: params.get('deskId') ?? undefined,
     q: params.get('q') ?? undefined,
+    mine: params.get('mine') === 'true' || undefined,
   };
   const page = Math.max(1, Math.trunc(Number(params.get('page'))) || 1);
   const { data, error, refetch, isPlaceholderData } = useCases({ ...filter, page });
@@ -40,7 +41,7 @@ export function CasesPage() {
     );
   };
 
-  const isNarrowed = Boolean(filter.status ?? filter.deskId ?? filter.q);
+  const isNarrowed = Boolean(filter.status ?? filter.deskId ?? filter.q ?? filter.mine);
   const mayRequest = user.role !== 'ADMIN';
   return (
     <>
@@ -89,11 +90,25 @@ export function CasesPage() {
             </select>
           )}
         </Field>
+        {mayRequest && (
+          <Field label="Owner">
+            {(ids) => (
+              <select
+                {...ids}
+                value={filter.mine ? 'true' : ''}
+                onChange={(event) => change({ mine: event.target.value })}
+              >
+                <option value="">Whole team</option>
+                <option value="true">Only me</option>
+              </select>
+            )}
+          </Field>
+        )}
         {isNarrowed && (
           <button
             type="button"
             className="button button-quiet"
-            onClick={() => change({ q: '', status: '', deskId: '' })}
+            onClick={() => change({ q: '', status: '', deskId: '', mine: '' })}
           >
             Clear filters
           </button>

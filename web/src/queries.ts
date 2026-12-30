@@ -10,6 +10,10 @@ export const useDesks = () =>
 
 export const useClients = () => useQuery({ queryKey: ['clients'], queryFn: api.clients });
 
+/** The traders and approvers of the own team. */
+export const useTeam = (enabled: boolean) =>
+  useQuery({ queryKey: ['team'], queryFn: api.team, enabled });
+
 /** The name of a team by its id. */
 export function useTeamName(): (id: string) => string {
   const { data } = useQuery({ queryKey: ['teams'], queryFn: api.teams, staleTime: Infinity });

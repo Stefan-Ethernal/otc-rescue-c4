@@ -28,6 +28,7 @@ export const EVENT_WORDS: Record<CaseEventType, string> = {
   REJECTED: 'Rejected',
   SETTLED: 'Settled',
   CANCELLED: 'Cancelled',
+  HANDED_OVER: 'Handed over',
 };
 
 /** Names as a person lists them: `Nadia Berg and Noah Vance`. */
@@ -59,7 +60,7 @@ export function reasonSentence(
     case 'PAST_CUTOFF':
       return `The desk is closed now. It takes trades Monday to Friday${desk ? ` until ${desk.cutoff}, ${cityOf(desk.timezone)} time` : ''}.`;
     case 'OPEN_LIMIT_REACHED':
-      return `With this trade, our open cases with the desk would exceed its limit${desk ? ` of ${formatMoney(desk.openLimit, currency)}` : ''}.`;
+      return `With this trade, our open cases with the desk would exceed its limit${desk ? ` of ${formatMoney(desk.openLimit, currency)}` : ''}. The open cases of both teams count together.`;
   }
 }
 

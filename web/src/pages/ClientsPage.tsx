@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { searchKey } from '../../../shared/search';
 import { Empty, Field, LoadError, Loading, PageHeader, Pagination } from '../components/ui';
 import { formatDay } from '../format';
 import { useClients, useTeamName } from '../queries';
@@ -15,9 +16,9 @@ export function ClientsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
-  const wanted = search.trim().toLowerCase();
+  const wanted = searchKey(search.trim());
   const found = data?.filter(
-    (c) => c.name.toLowerCase().includes(wanted) || c.id.toLowerCase().includes(wanted),
+    (c) => searchKey(c.name).includes(wanted) || c.id.toLowerCase().includes(wanted),
   );
   return (
     <>

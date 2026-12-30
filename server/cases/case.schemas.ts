@@ -36,10 +36,16 @@ export const rejectRequest = z.object({ reason: note });
 export const settleRequest = z.object({ amount: amount.optional(), reference: note });
 export const cancelRequest = z.object({ reason: note.optional() });
 
+export const handoverRequest = z.object({ userId: id, note: note.optional() });
+
 export const caseFilter = z.object({
   status: z.enum(CASE_STATUSES, `must be one of ${CASE_STATUSES.join(', ')}`).optional(),
   deskId: storableText.optional(),
   q: storableText.optional(),
+  mine: z
+    .enum(['true', 'false'], 'must be true or false')
+    .transform((s) => s === 'true')
+    .optional(),
 });
 
 const wholeNumber = z.string('must be a whole number').regex(/^\d+$/, 'must be a whole number');
@@ -58,5 +64,6 @@ export const caseListQuery = caseFilter.extend({
 export type TradeRequestBody = z.output<typeof tradeRequest>;
 export type CreateCaseBody = z.output<typeof createCaseRequest>;
 export type SettleBody = z.output<typeof settleRequest>;
+export type HandoverBody = z.output<typeof handoverRequest>;
 export type CaseFilter = z.output<typeof caseFilter>;
 export type CaseListQuery = z.output<typeof caseListQuery>;

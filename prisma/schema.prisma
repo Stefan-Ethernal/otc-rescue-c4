@@ -49,6 +49,7 @@ enum CaseEventType {
   REJECTED
   SETTLED
   CANCELLED
+  HANDED_OVER
 
   @@map("case_event_type")
 }
@@ -73,8 +74,10 @@ model User {
   passwordHash String      @map("password_hash")
   team         Team?       @relation(fields: [teamId], references: [id])
   sessions     Session[]
-  cases        Case[]
-  events       CaseEvent[]
+  cases        Case[]      @relation("creator")
+  ownedCases   Case[]      @relation("owner")
+  events       CaseEvent[] @relation("by")
+  received     CaseEvent[] @relation("to")
 
   @@map("app_user")
 }
@@ -150,7 +153,8 @@ model Client {
 }
 
 /// `number` gives the id its digits and tells which of two cases with the same time came later. `settledAmount` is the sum
-/// of the settlements, kept here for the desks' limits; a check constraint ties it to the status.
+/// of the settlements, kept here for the desks' limits; a check constraint ties it to the status. The owner is the person
+/// who created the case, or to whom it was handed over last.
 model Case {
   id            String      @id
   number        Int         @unique @default(autoincrement())
@@ -168,10 +172,12 @@ model Case {
   settledAmount Decimal     @default(0) @map("settled_amount") @db.Decimal(14, 2)
   createdAt     DateTime    @map("created_at") @db.Timestamptz(3)
   createdById   String      @map("created_by_id")
+  ownerId       String      @map("owner_id")
   team          Team        @relation(fields: [teamId], references: [id])
   client        Client      @relation(fields: [clientId], references: [id])
   desk          Desk        @relation(fields: [deskId], references: [id])
-  createdBy     User        @relation(fields: [createdById], references: [id])
+  createdBy     User        @relation("creator", fields: [createdById], references: [id])
+  owner         User        @relation("owner", fields: [ownerId], references: [id])
   events        CaseEvent[]
 
   @@unique([createdById, requestId])
@@ -179,12 +185,14 @@ model Case {
   @@index([createdAt(sort: Desc), number(sort: Desc)])
   @@index([deskId, currency, status])
   @@index([clientId])
+  @@index([ownerId])
   @@map("trade_case")
 }
 
 /// The history of a case. Rows are only ever added; `id` gives their order. Its approvals and settlements are the events of
 /// these types: `amount` is set exactly for `SETTLED` (check constraint), and nobody approves a case twice (partial
-/// unique index `case_event_one_approval_per_person`).
+/// unique index `case_event_one_approval_per_person`). `to` is set exactly for `HANDED_OVER` (check constraint): together
+/// with the creator these are all the people who ever owned the case.
 model CaseEvent {
   id     Int           @id @default(autoincrement())
   caseId String        @map("case_id")
@@ -192,9 +200,11 @@ model CaseEvent {
   at     DateTime      @db.Timestamptz(3)
   byId   String        @map("by_id")
   note   String?
+  toId   String?       @map("to_id")
   amount Decimal?      @db.Decimal(14, 2)
   case   Case          @relation(fields: [caseId], references: [id])
-  by     User          @relation(fields: [byId], references: [id])
+  by     User          @relation("by", fields: [byId], references: [id])
+  to     User?         @relation("to", fields: [toId], references: [id], onDelete: Restrict)
 
   @@index([caseId, id])
   @@map("case_event")

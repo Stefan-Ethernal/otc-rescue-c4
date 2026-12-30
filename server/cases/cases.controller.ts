@@ -14,6 +14,8 @@ import {
   caseListQuery,
   type CreateCaseBody,
   createCaseRequest,
+  type HandoverBody,
+  handoverRequest,
   rejectRequest,
   settleRequest,
   type TradeRequestBody,
@@ -120,5 +122,17 @@ export class CasesController {
     @Now() now: Date,
   ): Promise<CaseDto> {
     return this.cases.cancel(id, body.reason ?? null, user, now);
+  }
+
+  @Post('cases/:id/handover')
+  @Roles('TRADER', 'APPROVER')
+  @HttpCode(200)
+  handOver(
+    @PathId() id: string,
+    @CurrentUser() user: UserDto,
+    @JsonBody(handoverRequest) body: HandoverBody,
+    @Now() now: Date,
+  ): Promise<CaseDto> {
+    return this.cases.handOver(id, body, user, now);
   }
 }

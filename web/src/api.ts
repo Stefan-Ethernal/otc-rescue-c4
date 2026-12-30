@@ -12,6 +12,7 @@ import type {
   ImportResult,
   IneligibilityReason,
   TeamDto,
+  TeamMemberDto,
   TradeRequest,
   UserDto,
 } from '../../shared/contract';
@@ -74,6 +75,8 @@ export interface CaseFilter {
   status?: CaseStatus | undefined;
   deskId?: string | undefined;
   q?: string | undefined;
+  /** Only the cases that the person owns. */
+  mine?: true | undefined;
 }
 
 function queryOf(values: object): string {
@@ -88,6 +91,7 @@ export const api = {
   signOut: () => send('DELETE', '/session'),
   session: () => get<UserDto>('/session'),
   teams: () => get<TeamDto[]>('/teams'),
+  team: () => get<TeamMemberDto[]>('/team'),
   desks: () => get<DeskDto[]>('/desks'),
   clients: () => get<ClientDto[]>('/clients'),
   importClients: (file: ArrayBuffer) =>
@@ -105,4 +109,6 @@ export const api = {
     post<CaseDto>(`${casePath(id)}/settle`, { amount, reference }),
   cancel: (id: string, reason?: string) =>
     post<CaseDto>(`${casePath(id)}/cancel`, reason ? { reason } : {}),
+  handOver: (id: string, userId: string, note?: string) =>
+    post<CaseDto>(`${casePath(id)}/handover`, { userId, ...(note ? { note } : {}) }),
 };

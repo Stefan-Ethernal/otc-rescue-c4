@@ -1111,6 +1111,10 @@ td.number {
   background: #2d9a57;
 }
 
+.event-handed_over::before {
+  background: #8357b8;
+}
+
 .event-rejected::before {
   background: var(--danger);
 }

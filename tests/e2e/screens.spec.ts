@@ -104,3 +104,22 @@ test('a case with two approvals, settled in part', async ({ page }) => {
   await expect(page.getByText('1,499,999.50 left').first()).toBeVisible();
   await check(page, 'cases-partially-settled');
 });
+
+test('a case that is handed over', async ({ page }) => {
+  await signIn(page, 'nora');
+  const { id } = await createCase(page, { amount: '2500000' });
+  await signIn(page, 'nadia');
+  await page.request.post(`/api/cases/${id}/approve`);
+  await signIn(page, 'nora');
+  await page.goto(`/cases/${id}`);
+  await page.getByRole('button', { name: 'Hand over' }).click();
+  await page.getByLabel('New owner').selectOption({ label: 'Noah Vance, approver' });
+  await check(page, 'handover');
+  await page.getByLabel('Note (optional)').fill('On holiday until Monday');
+  await page.getByRole('dialog').getByRole('button', { name: 'Hand over' }).click();
+  await expect(page.getByText('Noah Vance owns it now.')).toBeVisible();
+  await check(page, 'case-handed-over');
+  await page.goto('/cases');
+  await expect(page.getByText('now with Noah Vance').first()).toBeVisible();
+  await check(page, 'cases-handed-over');
+});
