@@ -31,7 +31,11 @@ export async function resetData(databaseUrl: string): Promise<void> {
   ) as Seed;
   const users = await (hashedUsers ??= hashUsers(seed.users));
 
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: databaseUrl }),
+    // The tests load the seed on machines that are busy with other tests. That must make it slow, not fail.
+    transactionOptions: { maxWait: 15_000, timeout: 20_000 },
+  });
   try {
     await prisma.$transaction(async (tx) => {
       const tables = await tx.$queryRaw<{ name: string }[]>`
