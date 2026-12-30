@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "experimentalDecorators": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": [".", "../prisma", "../*.ts", "../shared"]
+}

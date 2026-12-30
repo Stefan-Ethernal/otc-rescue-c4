@@ -1,0 +1,7 @@
+packages:
+  - .
+# The only dependencies that may run a script when they are installed.
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
