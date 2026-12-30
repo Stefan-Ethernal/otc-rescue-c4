@@ -118,5 +118,5 @@ export const REASON_WORDS: Record<IneligibilityReason, string> = {
   JURISDICTION_OUTSIDE_PERIMETER: "it does not serve the client's jurisdiction",
   NO_AGREEMENT: 'we have no agreement with it',
   PAST_CUTOFF: 'it is closed for today or for the weekend',
-  OPEN_LIMIT_REACHED: 'our open cases with it would exceed its limit',
+  OPEN_LIMIT_REACHED: 'the open cases of both teams with it would exceed its limit',
 };

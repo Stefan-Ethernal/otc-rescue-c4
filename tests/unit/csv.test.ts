@@ -89,6 +89,34 @@ describe('a file of clients', () => {
     ).toEqual([1]);
   });
 
+  it('takes semicolons, as Excel writes them in some countries', () => {
+    const zurich = read(
+      '\uFEFFid;name;jurisdiction;consentExpiresOn;teamId\r',
+      'client-41;"Zürich Partner; Söhne AG";CH;2028-12-31;team-south\r',
+      'client-42;Quay, Alder;DE;2028-12-31;team-north\r',
+    );
+    expect(zurich.errors).toEqual([]);
+    expect(zurich.rows.map((r) => r.name)).toEqual(['Zürich Partner; Söhne AG', 'Quay, Alder']);
+    expect(read(`"id";"name";"jurisdiction";"consentExpiresOn";"teamId"`).errors).toEqual([]);
+    // With commas, a semicolon is a character like any other.
+    expect(read(HEADER, 'c-1,A;B;C;D;E;F;G,DE,2028-12-31,team-north').rows[0]!.name).toBe(
+      'A;B;C;D;E;F;G',
+    );
+  });
+
+  it('names the wrong lines of a file with semicolons, and speaks of semicolons', () => {
+    const { errors } = read(
+      '',
+      'id;name;jurisdiction;consentExpiresOn;team',
+      'c-1;Fine;DE;2028-12-31;team-north',
+      'c-2;A; B;DE;2028-12-31;team-north',
+      'c-3,Commas,DE,2028-12-31,team-north',
+    );
+    expect(errors.map((e) => e.line)).toEqual([1, 4, 5]);
+    expect(errors[0]!.message).toContain('id;name;jurisdiction;consentExpiresOn;teamId');
+    expect(errors[1]!.message).toMatch(/6 fields .* contains a semicolon must be quoted/);
+  });
+
   it('takes 1,000 clients and not one more', () => {
     const lines = (count: number) =>
       Array.from({ length: count }, (_, i) => `n-${i},Name,DE,2028-12-31,team-south`);

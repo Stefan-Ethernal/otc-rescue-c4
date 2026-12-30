@@ -51,12 +51,46 @@ What the specification left open, what was decided, and why.
   meanwhile, the person is told instead of settling another amount than confirmed.
 - **`"amount": null`** is not valid (400); leaving it out means all that is left.
 
+## Owners and handing over
+
+- **A case that is not finished** is a pending, an approved or a partially settled one.
+- **Order of checks**, by the contract: the case and the person (404), who asks (403), the state, the person who owns it already
+  (409), who has approved it (422).
+- **An approver may take a case over themselves.** The text excludes only the owner and those who have approved. By that they
+  give up deciding on the case for good; the window says so before.
+- **The case may come back** to someone who owned it before.
+- **Handing over can leave a case without enough approvers.** That is not refused, as with creating a case: it waits.
+- **From whom to whom** is in a field `handovers` of its own and not in the event, as with settlements. It is needed for the
+  history and for the approvals page, and left out of cases that were never handed over, so that nothing else changes for the
+  programs that use the API.
+- **The export has no new column**: other programs read the file, and its columns are part of the contract. `createdBy` stays the
+  creator, and `note` is still the note of the last event, so after a handover it is that of the handover, or empty.
+- **A repeated `requestId`** still finds the case for the person who created it, also when it was handed over.
+- **`mine`** takes `true` and `false`; anything else is not valid (400). An administrator owns no cases and gets an empty list,
+  so the screen does not offer them the filter.
+- **After a lost answer**, the screen looks whether the handover was made before it tries again, as with a settlement.
+
+## Reports of the users
+
+- **Files with semicolons** (Adam) are taken as they are. The first line decides for the whole file: whichever of the two
+  signs splits it into more fields. Lines are not judged one by one, since a name may contain the other sign.
+- **UTF-8 stays required.** Other encodings cannot be told apart with certainty, and a guess would store wrong names. The message
+  and the screen now say which kind of CSV to choose in Excel.
+- **Searches ignore accents** (Sami), everywhere: cases, the export, the clients and the client in a new request. It works
+  both ways, `müller` also finds `Muller`. Letters like ø, ł and æ count as o, l and ae. `Mueller` does not find `Müller`: that
+  is another spelling, not a missing accent.
+- **The names are compared by the application**, not by the database, so that there is one rule (`shared/search.ts`). It reads
+  the clients of the team for that, of which there are some thousands at most.
+- **The limit of Tidewater** (Nora) was not changed. The calculation was checked and is right: the cases of both teams count, and
+  a trader sees only those of their own. What was wrong is that the message did not say so; now it does. It does not say how much
+  the other team has open, as that is not the first team's business.
+
 ## Upgrade
 
-- **Two migrations**, since PostgreSQL cannot use a new enum value in the transaction that adds it.
-- **The old version must be stopped first.** If it runs on, the database refuses its settlements rather than storing them
-  without an amount.
-- **The upgrade is tested on a dump that the real version 1.0.0 made** (`tests/fixtures/version-1.0.0.sql`).
+- **Two migrations per version**, since PostgreSQL cannot use a new enum value in the transaction that adds it.
+- **The old version must be stopped first.** If it runs on, the database refuses what it would store incompletely:
+  settlements without an amount (1.0.0), cases without an owner (1.1.0).
+- **The upgrade is tested on dumps that the real versions 1.0.0 and 1.1.0 made** (`tests/fixtures/`).
 
 ## Import
 

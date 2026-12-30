@@ -52,6 +52,7 @@ describe('creating a case', () => {
       feeAmount: '2400.00',
       createdAt: ISO_NOW,
       createdBy: NORA,
+      owner: NORA,
       approvalsNeeded: 1,
       approvals: [],
       settledAmount: '0.00',

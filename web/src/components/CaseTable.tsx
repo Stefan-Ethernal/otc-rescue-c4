@@ -62,6 +62,9 @@ export function CaseTable({ cases }: { cases: CaseSummaryDto[] }) {
               <td className="nowrap created">
                 {formatTime(c.createdAt)}
                 <small>by {c.createdBy.id === user.id ? 'you' : c.createdBy.name}</small>
+                {c.owner.id !== c.createdBy.id && (
+                  <small>now with {c.owner.id === user.id ? 'you' : c.owner.name}</small>
+                )}
               </td>
             </tr>
           ))}

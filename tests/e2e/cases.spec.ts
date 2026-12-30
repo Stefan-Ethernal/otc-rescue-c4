@@ -19,7 +19,7 @@ test('an approver rejects with a reason, but not an own case', async ({ page }) 
   const own = await createCase(page, { clientId: 'client-04' });
 
   await page.goto('/approvals');
-  await expect(page.getByRole('heading', { name: 'Created by you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Created or owned by you' })).toBeVisible();
   await page.goto(`/cases/${own.id}`);
   await expect(page.getByText('another approver of your team has to decide')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reject' })).toHaveCount(0);

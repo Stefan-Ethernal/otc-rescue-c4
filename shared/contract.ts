@@ -21,7 +21,8 @@ export const CASE_STATUSES = [
 ] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 
-export type CaseEventType = 'CREATED' | 'APPROVED' | 'REJECTED' | 'SETTLED' | 'CANCELLED';
+export type CaseEventType =
+  'CREATED' | 'APPROVED' | 'REJECTED' | 'SETTLED' | 'CANCELLED' | 'HANDED_OVER';
 
 /** In the order in which they are always given. */
 export const INELIGIBILITY_REASONS = [
@@ -44,9 +45,11 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'INVALID_STATE'
   | 'ALREADY_APPROVED'
+  | 'ALREADY_OWNER'
   | 'CONSENT_EXPIRED'
   | 'DESK_INELIGIBLE'
   | 'SETTLEMENT_TOO_LARGE'
+  | 'HAS_APPROVED'
   | 'IMPORT_INVALID'
   | 'TOO_MANY_ATTEMPTS'
   | 'INTERNAL_ERROR';
@@ -68,6 +71,13 @@ export interface UserDto {
 export interface TeamDto {
   id: string;
   name: string;
+}
+
+/** Somebody who works on the cases of a team. */
+export interface TeamMemberDto {
+  id: string;
+  name: string;
+  role: Role;
 }
 
 export interface FeeTierDto {
@@ -154,6 +164,14 @@ export interface SettlementDto {
   by: PersonRef;
 }
 
+export interface HandoverDto {
+  from: PersonRef;
+  to: PersonRef;
+  at: string;
+  by: PersonRef;
+  note: string | null;
+}
+
 export interface CaseSummaryDto {
   id: string;
   status: CaseStatus;
@@ -170,11 +188,14 @@ export interface CaseSummaryDto {
   feeAmount: string;
   createdAt: string;
   createdBy: PersonRef;
+  owner: PersonRef;
   /** By the amount alone. A case approved under an older rule may have fewer approvals and is approved all the same. */
   approvalsNeeded: number;
   approvals: ApprovalDto[];
   settledAmount: string;
   settlements: SettlementDto[];
+  /** Only there once the case was handed over. */
+  handovers?: HandoverDto[];
 }
 
 export interface CaseDto extends CaseSummaryDto {
@@ -204,7 +225,7 @@ export const APPROVAL_THRESHOLD = '500000.00';
 /** An amount above this needs two approvals, by two people. */
 export const SECOND_APPROVAL_THRESHOLD = '1500000.00';
 
-/** The longest reason or reference a person may write. */
+/** The longest reason, reference or note a person may write. */
 export const NOTE_MAX_LENGTH = 500;
 
 export const IMPORT_HEADER = ['id', 'name', 'jurisdiction', 'consentExpiresOn', 'teamId'] as const;

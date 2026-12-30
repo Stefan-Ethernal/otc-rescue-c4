@@ -109,7 +109,8 @@ export function ImportPage() {
         <section className="card">
           <h2>The file</h2>
           <p>
-            UTF-8, separated by commas, with this first line and then one line for each of up to{' '}
+            UTF-8, separated by commas or, as Excel does it in some countries, by semicolons, with
+            this first line and then one line for each of up to{' '}
             {IMPORT_MAX_CLIENTS.toLocaleString('en')} clients:
           </p>
           {/* Focusable, so that the keyboard can scroll it where it is too wide. */}
@@ -118,6 +119,7 @@ export function ImportPage() {
             {'\n'}client-01,&quot;Alder, Quay &amp; Co&quot;,DE,2028-12-31,team-north
           </pre>
           <ul>
+            <li>In Excel, save it as “CSV UTF-8”. The plain “CSV” spoils letters like ü.</li>
             <li>The jurisdiction is a country code of two capital letters.</li>
             <li>The consent is valid through the day given, in UTC.</li>
             <li>The team is team-north or team-south. A client cannot change teams.</li>

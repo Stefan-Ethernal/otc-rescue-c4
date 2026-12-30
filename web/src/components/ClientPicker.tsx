@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { ClientDto } from '../../../shared/contract';
+import { searchKey } from '../../../shared/search';
 
 /** Finds a client by typing part of the name or the id. There can be a thousand, too many for a plain list. */
 export function ClientPicker({
@@ -21,10 +22,10 @@ export function ClientPicker({
   const listRef = useRef<HTMLUListElement>(null);
 
   const isOpen = typed !== null;
-  const wanted = (typed ?? '').trim().toLowerCase();
+  const wanted = searchKey((typed ?? '').trim());
   const matches = isOpen
     ? clients.filter(
-        (c) => c.name.toLowerCase().includes(wanted) || c.id.toLowerCase().includes(wanted),
+        (c) => searchKey(c.name).includes(wanted) || c.id.toLowerCase().includes(wanted),
       )
     : [];
   const listId = `${input.id}-list`;
