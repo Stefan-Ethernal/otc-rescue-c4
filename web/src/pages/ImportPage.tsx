@@ -112,7 +112,8 @@ export function ImportPage() {
             UTF-8, separated by commas, with this first line and then one line for each of up to{' '}
             {IMPORT_MAX_CLIENTS.toLocaleString('en')} clients:
           </p>
-          <pre>
+          {/* Focusable, so that the keyboard can scroll it where it is too wide. */}
+          <pre tabIndex={0}>
             {IMPORT_HEADER.join(',')}
             {'\n'}client-01,&quot;Alder, Quay &amp; Co&quot;,DE,2028-12-31,team-north
           </pre>
