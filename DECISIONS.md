@@ -24,6 +24,40 @@ What the specification left open, what was decided, and why.
 - **Extra routes**: `GET /api/teams` (the screens need names for team ids) and `GET /api/health`. An unexpected failure answers
   500 `INTERNAL_ERROR` in the usual form. Bodies over 100 kB (import: 5 MB) answer 400.
 
+## Two approvals
+
+- **The number of approvals is counted at the moment of approving**, from the amount; nothing about it is stored. So waiting
+  cases follow the new rule by themselves, and approved ones, which nobody can approve again, stay approved. The case page
+  says of an old case with one approval of two that one was enough then.
+- **`ALREADY_APPROVED` comes after `OWN_CASE` and `INVALID_STATE`** and before the consent and the desk are checked.
+- **Someone who approved may still reject** while the case waits for the second approval. "One rejection is enough" names no
+  exception, and an approver who notices a mistake should be able to stop the trade. The approval stays in the history.
+- **An approval keeps counting** when its approver later changes role or team. It was valid when it was given.
+- **Too few approvers** hinder neither the creation nor the first approval. The case page says who may not give the missing
+  approval, so that it is clear whom the team lacks.
+- **On the approvals page**, cases that one has approved oneself stand apart, as they need nothing more from this person. The
+  number in the menu still counts all pending cases of the team, as before.
+
+## Settling in parts
+
+- **Approvals and settlements are the events of the history**, with an amount for settlements, not second tables that could
+  disagree with it. Only the settled sum is stored on the case as well, because the limits need it; the database refuses a
+  sum that does not fit the status.
+- **`events` in the API are unchanged.** The amounts are in `settlements`, in the same order; the screen shows them together.
+- **A settlement does not check** the consent, the cutoff or the limit, as before.
+- **The same reference may be used again** on a case; the specification does not forbid it. The server can therefore not
+  recognise a repetition. The screen can: after a lost answer it first looks whether the settlement was made.
+- **The screen always sends the amount** that the person saw, filled in with all that is left. If a colleague settles a part
+  meanwhile, the person is told instead of settling another amount than confirmed.
+- **`"amount": null`** is not valid (400); leaving it out means all that is left.
+
+## Upgrade
+
+- **Two migrations**, since PostgreSQL cannot use a new enum value in the transaction that adds it.
+- **The old version must be stopped first.** If it runs on, the database refuses its settlements rather than storing them
+  without an amount.
+- **The upgrade is tested on a dump that the real version 1.0.0 made** (`tests/fixtures/version-1.0.0.sql`).
+
 ## Import
 
 - The header must be exact. If it is wrong, the lines below are checked all the same, so that one round of repair is enough.

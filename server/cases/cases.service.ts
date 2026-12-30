@@ -13,9 +13,9 @@ import { type Db, lockName, PrismaService } from '../common/prisma.service.js';
 import { visibleTo } from '../common/visibility.js';
 import { DesksService } from '../desks/desks.service.js';
 import {
+  approvalsNeeded,
   compareDesks,
   feeFor,
-  needsApproval,
   REASON_WORDS,
   reasonsAgainst,
   type Trade,
@@ -23,7 +23,14 @@ import {
 import { formatHundredths, hundredths } from '../domain/money.js';
 import type { Case } from '../generated/prisma/client.js';
 import { CaseQueriesService } from './case-queries.service.js';
-import type { CreateCaseBody, TradeRequestBody } from './case.schemas.js';
+import type { CreateCaseBody, SettleBody, TradeRequestBody } from './case.schemas.js';
+
+/** What happened to a case, and what the case is like after it. */
+interface Step {
+  event: { type: CaseEventType; note?: string | null; amount?: string };
+  status: CaseStatus;
+  settledAmount?: string;
+}
 
 /** Everything that changes a case, and the search for a desk that comes before it. */
 @Injectable()
@@ -73,7 +80,7 @@ export class CasesService {
           id: `case-${String(number).padStart(4, '0')}`,
           number,
           requestId,
-          status: needsApproval(trade.amountCents) ? 'PENDING' : 'APPROVED',
+          status: approvalsNeeded(trade.amountCents) > 0 ? 'PENDING' : 'APPROVED',
           teamId: visibleTo(user).teamId!,
           clientId: request.clientId,
           deskId: desk.id,
@@ -92,10 +99,18 @@ export class CasesService {
     });
   }
 
+  /** The case stays pending until as many different people as its amount needs have approved it. */
   approve(id: string, user: UserDto, now: Date): Promise<CaseDto> {
-    return this.change(id, user, now, 'APPROVED', null, async (tx, found) => {
+    return this.change(id, user, now, async (tx, found) => {
       this.checkNotOwn(found, user);
       this.checkState(found, ['PENDING']);
+      const earlier = await tx.caseEvent.findMany({ where: { caseId: id, type: 'APPROVED' } });
+      if (earlier.some((e) => e.byId === user.id)) {
+        throw new ApiError(
+          'ALREADY_APPROVED',
+          'You have approved this case already. Another approver has to approve it as well.',
+        );
+      }
       const request = {
         clientId: found.clientId,
         currency: found.currency,
@@ -105,50 +120,71 @@ export class CasesService {
       const desk = await this.desks.get(tx, found.deskId);
       // The case is already among the open ones, so approving it cannot take up more of the limit.
       await this.checkDesk(tx, desk, trade, now, found.id);
+      const isEnough = earlier.length + 1 >= approvalsNeeded(trade.amountCents);
+      return { event: { type: 'APPROVED' }, status: isEnough ? 'APPROVED' : 'PENDING' };
     });
   }
 
   reject(id: string, reason: string, user: UserDto, now: Date): Promise<CaseDto> {
-    return this.change(id, user, now, 'REJECTED', reason, (_, found) => {
+    return this.change(id, user, now, (_, found) => {
       this.checkNotOwn(found, user);
       this.checkState(found, ['PENDING']);
+      return { event: { type: 'REJECTED', note: reason }, status: 'REJECTED' };
     });
   }
 
-  settle(id: string, reference: string, user: UserDto, now: Date): Promise<CaseDto> {
-    return this.change(id, user, now, 'SETTLED', reference, (_, found) => {
-      this.checkState(found, ['APPROVED']);
+  /** Settles the amount or, without one, all that is left. */
+  settle(id: string, request: SettleBody, user: UserDto, now: Date): Promise<CaseDto> {
+    return this.change(id, user, now, (_, found) => {
+      this.checkState(found, ['APPROVED', 'PARTIALLY_SETTLED']);
+      const settledCents = hundredths(found.settledAmount.toFixed(2));
+      const leftCents = hundredths(found.amount.toFixed(2)) - settledCents;
+      const amountCents = request.amount === undefined ? leftCents : hundredths(request.amount);
+      if (amountCents > leftCents) {
+        throw new ApiError(
+          'SETTLEMENT_TOO_LARGE',
+          `Only ${found.currency} ${formatHundredths(leftCents)} of this case is left to settle.`,
+        );
+      }
+      return {
+        event: {
+          type: 'SETTLED',
+          note: request.reference,
+          amount: formatHundredths(amountCents),
+        },
+        status: amountCents === leftCents ? 'SETTLED' : 'PARTIALLY_SETTLED',
+        settledAmount: formatHundredths(settledCents + amountCents),
+      };
     });
   }
 
   cancel(id: string, reason: string | null, user: UserDto, now: Date): Promise<CaseDto> {
-    return this.change(id, user, now, 'CANCELLED', reason, (_, found) => {
+    return this.change(id, user, now, (_, found) => {
       if (user.role === 'TRADER' && found.createdById !== user.id) {
         throw new ApiError('FORBIDDEN', 'You can cancel only the cases that you created.');
       }
       this.checkState(found, ['PENDING', 'APPROVED']);
+      return { event: { type: 'CANCELLED', note: reason }, status: 'CANCELLED' };
     });
   }
 
   /**
-   * Moves a case to its next status and adds to its history. The case is locked first: of two people who act at the same
-   * moment, the second one waits, and `check` then sees what the first one did.
+   * Takes one step with a case and adds it to its history. The case is locked first: of two people who act at the same
+   * moment, the second one waits, and `decide` then sees what the first one did.
    */
   private async change(
     id: string,
     user: UserDto,
     now: Date,
-    to: CaseStatus & CaseEventType,
-    note: string | null,
-    check: (tx: Db, found: Case) => void | Promise<void>,
+    decide: (tx: Db, found: Case) => Step | Promise<Step>,
   ): Promise<CaseDto> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM trade_case WHERE id = ${id} FOR UPDATE`;
       const found = await tx.case.findFirst({ where: { ...visibleTo(user), id } });
       if (!found) throw new ApiError('NOT_FOUND', 'There is no such case.');
-      await check(tx, found);
-      await tx.case.update({ where: { id }, data: { status: to } });
-      await tx.caseEvent.create({ data: { caseId: id, type: to, at: now, byId: user.id, note } });
+      const { event, ...changes } = await decide(tx, found);
+      await tx.case.update({ where: { id }, data: changes });
+      await tx.caseEvent.create({ data: { ...event, caseId: id, at: now, byId: user.id } });
       return this.queries.get(id, user, tx);
     });
   }
@@ -212,7 +248,7 @@ export class CasesService {
     if (!allowed.includes(found.status)) {
       throw new ApiError(
         'INVALID_STATE',
-        `This is not possible any more: the case is ${found.status.toLowerCase()}.`,
+        `This is not possible any more: the case is ${found.status.toLowerCase().replace('_', ' ')}.`,
       );
     }
   }

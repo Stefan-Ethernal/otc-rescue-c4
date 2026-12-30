@@ -26,8 +26,10 @@ JSON over HTTP, under `/api`. What the rules mean is in `product.md`.
 | 403 | `OWN_CASE` | approving or rejecting a case that one created |
 | 404 | `NOT_FOUND` | the id is unknown, or belongs to another team |
 | 409 | `INVALID_STATE` | the state of the case does not allow this |
+| 409 | `ALREADY_APPROVED` | the same person approves a case again that is still pending |
 | 422 | `CONSENT_EXPIRED` | the client's consent is not valid |
 | 422 | `DESK_INELIGIBLE` | the desk cannot take the trade; `details.reasons` lists every reason |
+| 422 | `SETTLEMENT_TOO_LARGE` | the amount of the settlement is more than what is left of the case |
 | 422 | `IMPORT_INVALID` | the file has wrong lines; `details.errors` is a list of `{ "line", "message" }`, the header being line 1 |
 | 429 | `TOO_MANY_ATTEMPTS` | too many wrong passwords |
 
@@ -46,14 +48,15 @@ JSON over HTTP, under `/api`. What the rules mean is in `product.md`.
 | `GET /api/cases?status=&deskId=&q=&page=&pageSize=` | signed in | 200, `{ "items", "total", "page", "pageSize" }`; the items are cases without `events` |
 | `GET /api/cases/export?status=&deskId=&q=` | signed in | 200, `text/csv` |
 | `GET /api/cases/{id}` | signed in | 200, `Case` |
-| `POST /api/cases/{id}/approve` | approver | 200, `Case` |
+| `POST /api/cases/{id}/approve` | approver | 200, `Case`; still `PENDING` after the first of two approvals |
 | `POST /api/cases/{id}/reject` `{ reason }` | approver | 200, `Case` |
-| `POST /api/cases/{id}/settle` `{ reference }` | trader, approver | 200, `Case` |
+| `POST /api/cases/{id}/settle` `{ amount?, reference }` | trader, approver | 200, `Case` |
 | `POST /api/cases/{id}/cancel` `{ reason? }` | trader, approver | 200, `Case`; for a case of the team that the trader did not create, 403 `FORBIDDEN` |
 
 - `requestId` is a UUID that the caller makes once per confirmation. When the same person sends it again, nothing is
   created; the answer is 200 with the case that exists already. It says nothing about the requests of other people.
 - `reason` and `reference` have 1 to 500 characters, not only spaces.
+- A settlement without `amount` settles all that is left. `amount` follows the rules for money above.
 - `page` starts at 1. `pageSize` is 1 to 100, 20 when it is missing. A page after the last one is empty.
 - `q` is looked for anywhere in the case's id and in the client's name. `%`, `_` and the like have no
   special meaning.
@@ -84,12 +87,17 @@ JSON over HTTP, under `/api`. What the rules mean is in `product.md`.
   "side": "BUY", "asset": "BTC", "currency": "EUR", "amount": "600000.00",
   "deskId": "desk-quarry", "deskName": "Quarry Lane Markets", "feePct": "0.40", "feeAmount": "2400.00",
   "createdAt": "2027-03-10T09:00:00.000Z", "createdBy": { "id": "user-nora", "name": "Nora Lind" },
+  "approvalsNeeded": 1, "approvals": [], "settledAmount": "0.00", "settlements": [],
   "events": [{ "type": "CREATED", "at": "2027-03-10T09:00:00.000Z",
                "by": { "id": "user-nora", "name": "Nora Lind" }, "note": null }] }
-// status is PENDING, APPROVED, REJECTED, SETTLED or CANCELLED
+// status is PENDING, APPROVED, REJECTED, PARTIALLY_SETTLED, SETTLED or CANCELLED
+// approvalsNeeded is 0, 1 or 2, by the amount alone: a case from before the rule of two approvals may be approved with fewer
+// approvals and settlements come oldest first:
+//   { "by": { "id": "user-nadia", "name": "Nadia Berg" }, "at": "2027-03-10T09:00:00.000Z" }
+//   { "amount": "250000.00", "reference": "SET-1", "at": "2027-03-10T09:30:00.000Z", "by": { "id": "user-nora", "name": "Nora Lind" } }
 // events come oldest first; type is CREATED, APPROVED, REJECTED, SETTLED or CANCELLED;
-// note is the reason or the reference
+// each approval is an event APPROVED and each settlement an event SETTLED; note is the reason or the reference
 ```
 
-The CSV file of the export has the columns `id,createdAt,status,client,side,asset,currency,amount,desk,feePct,feeAmount,createdBy,note`,
+The CSV file of the export has the columns `id,createdAt,status,client,side,asset,currency,amount,desk,feePct,feeAmount,createdBy,note,settledAmount`,
 with a header line. `client`, `desk` and `createdBy` are names; `note` is the note of the last event, or empty.

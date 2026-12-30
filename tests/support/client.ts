@@ -8,13 +8,13 @@ let server: { purpose: string; port: number };
 
 /**
  * Gives a test file its own server and database, so that the files can run side by side. `purpose` and `port` must be
- * used by no other file.
+ * used by no other file. `start` can prepare another database than the fresh one of the seed.
  */
-export function useServer(purpose: string, port: number): void {
+export function useServer(purpose: string, port: number, start = startTestServer): void {
   server = { purpose, port };
   let stop: (() => void) | undefined;
   beforeAll(async () => {
-    stop = await startTestServer(purpose, port);
+    stop = await start(purpose, port);
   });
   afterAll(() => stop?.());
 }

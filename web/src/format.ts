@@ -8,6 +8,17 @@ export function formatAmount(amount: string): string {
   return `${whole.replace(/\B(?=(\d{3})+$)/g, ',')}.${fraction.padEnd(2, '0')}`;
 }
 
+/** Money is compared and subtracted in whole cents, never as a float. */
+export function centsOf(amount: string): bigint {
+  return BigInt(formatAmount(amount).replace(/[,.]/g, ''));
+}
+
+/** What is left of an amount, in the form of the API: `"600000.00"` less `"250000.00"` is `"350000.00"`. */
+export function amountLeft(amount: string, settled: string): string {
+  const digits = (centsOf(amount) - centsOf(settled)).toString().padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
 /**
  * What a person typed as an amount, in the form of the API, or null. Commas and spaces are taken only where they
  * separate thousands: ignoring them elsewhere would turn `600,50` into sixty thousand.

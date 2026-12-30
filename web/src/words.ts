@@ -17,11 +17,22 @@ export const STATUS_WORDS: Record<CaseStatus, string> = {
   PENDING: 'Pending',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
+  PARTIALLY_SETTLED: 'Partially settled',
   SETTLED: 'Settled',
   CANCELLED: 'Cancelled',
 };
 
-export const EVENT_WORDS: Record<CaseEventType, string> = { ...STATUS_WORDS, CREATED: 'Created' };
+export const EVENT_WORDS: Record<CaseEventType, string> = {
+  CREATED: 'Created',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  SETTLED: 'Settled',
+  CANCELLED: 'Cancelled',
+};
+
+/** Names as a person lists them: `Nadia Berg and Noah Vance`. */
+export const listNames = (names: string[]): string =>
+  new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names);
 
 /** Why the desk cannot take the trade, as a sentence with the desk's own numbers. */
 export function reasonSentence(

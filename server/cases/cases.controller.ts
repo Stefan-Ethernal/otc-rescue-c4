@@ -107,7 +107,7 @@ export class CasesController {
     @JsonBody(settleRequest) body: z.output<typeof settleRequest>,
     @Now() now: Date,
   ): Promise<CaseDto> {
-    return this.cases.settle(id, body.reference, user, now);
+    return this.cases.settle(id, body, user, now);
   }
 
   @Post('cases/:id/cancel')

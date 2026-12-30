@@ -76,3 +76,31 @@ test('a case', async ({ page }) => {
   await expect(page.getByText('second line')).toBeVisible();
   await check(page, 'case-rejected');
 });
+
+test('a case with two approvals, settled in part', async ({ page }) => {
+  await signIn(page, 'nora');
+  const { id } = await createCase(page, { amount: '2500000' });
+  await signIn(page, 'nadia');
+  await page.request.post(`/api/cases/${id}/approve`);
+  await page.goto(`/cases/${id}`);
+  await expect(page.getByText('One approval is missing')).toBeVisible();
+  await check(page, 'case-one-of-two');
+  await page.goto('/approvals');
+  await expect(page.getByRole('heading', { name: 'Approved by you' })).toBeVisible();
+  await check(page, 'approvals-one-of-two');
+
+  await signIn(page, 'noah');
+  await page.request.post(`/api/cases/${id}/approve`);
+  await page.request.post(`/api/cases/${id}/settle`, {
+    data: { amount: '1000000.5', reference: 'SET-1' },
+  });
+  await page.goto(`/cases/${id}`);
+  await expect(page.getByText('Partially settled')).toBeVisible();
+  await check(page, 'case-partially-settled');
+  await page.getByRole('button', { name: 'Settle' }).click();
+  await check(page, 'settle');
+  await signIn(page, 'adam');
+  await page.goto('/cases');
+  await expect(page.getByText('1,499,999.50 left').first()).toBeVisible();
+  await check(page, 'cases-partially-settled');
+});

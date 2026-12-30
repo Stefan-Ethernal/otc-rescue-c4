@@ -52,6 +52,10 @@ describe('creating a case', () => {
       feeAmount: '2400.00',
       createdAt: ISO_NOW,
       createdBy: NORA,
+      approvalsNeeded: 1,
+      approvals: [],
+      settledAmount: '0.00',
+      settlements: [],
       events: [{ type: 'CREATED', at: ISO_NOW, by: NORA, note: null }],
     });
     expect((await niels.get('/cases/case-0001')).body).toEqual(answer.body);
@@ -132,6 +136,21 @@ describe('the open limit of a desk', () => {
       200,
     );
     expect((await nora.create(tidewater)).status).toBe(201);
+  });
+
+  it('counts only what is not settled yet', async () => {
+    const { id } = (await nora.create({ ...tidewater, amount: '500000' })).body;
+    await nora.create(tidewater);
+    await sami.create(south);
+    await nora.create({ ...tidewater, amount: '500000' });
+    await nora.post(`/cases/${id}/settle`, { amount: '100000.01', reference: 'R' });
+    const more = (amount: string) => nora.create({ ...tidewater, amount });
+    const { details } = expectError(await more('100000.02'), 422, 'DESK_INELIGIBLE');
+    expect(details).toEqual({ reasons: ['OPEN_LIMIT_REACHED'] });
+    expect((await more('100000.01')).status).toBe(201);
+    expect((await more('50000')).status).toBe(422);
+    await nora.post(`/cases/${id}/settle`, { reference: 'R' });
+    expect((await more('399999.99')).status).toBe(201);
   });
 
   it('holds when many ask at the same moment', async () => {
@@ -289,5 +308,176 @@ describe('deciding on a case', () => {
       expect(statuses(answers)).toEqual([200, 409]);
       expect((await nora.get<CaseDto>(`/cases/${id}`)).body.events).toHaveLength(2);
     }
+  });
+});
+
+describe('two approvals', () => {
+  const LARGE = { amount: '1500000.01' };
+  const approve = (caller: Caller, id: string, at?: string) =>
+    caller.post<CaseDto>(`/cases/${id}/approve`, undefined, at);
+
+  it('are needed above 1,500,000.00, by two people', async () => {
+    const one = (await nora.create({ amount: '1500000' })).body;
+    expect(one.approvalsNeeded).toBe(1);
+    expect((await approve(nadia, one.id)).body.status).toBe('APPROVED');
+    expectError(await approve(nadia, one.id), 409, 'INVALID_STATE');
+
+    const { id, approvalsNeeded, status } = (await nora.create(LARGE)).body;
+    expect({ approvalsNeeded, status }).toEqual({ approvalsNeeded: 2, status: 'PENDING' });
+    const first = await approve(nadia, id, '2027-03-10T10:00:00Z');
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({
+      status: 'PENDING',
+      approvals: [{ by: NADIA, at: '2027-03-10T10:00:00.000Z' }],
+    });
+    // Before the desk is looked at, which is closed by then.
+    expectError(await approve(nadia, id, '2027-03-10T16:30:00Z'), 409, 'ALREADY_APPROVED');
+    expectError(await nora.post(`/cases/${id}/settle`, { reference: 'x' }), 409, 'INVALID_STATE');
+
+    const second = (await approve(noah, id, '2027-03-10T11:00:00Z')).body;
+    expect(second.status).toBe('APPROVED');
+    expect(second.approvals.map((a) => a.by.name)).toEqual(['Nadia Berg', 'Noah Vance']);
+    expect(second.events.map((e) => e.type)).toEqual(['CREATED', 'APPROVED', 'APPROVED']);
+    expectError(await approve(nadia, id), 409, 'INVALID_STATE');
+  });
+
+  it('both check the consent and the desk', async () => {
+    const { id } = (await nora.create({ ...LARGE, clientId: 'client-02' })).body;
+    expect((await approve(nadia, id)).status).toBe(200);
+    expectError(await approve(noah, id, '2027-03-10T16:30:00Z'), 422, 'DESK_INELIGIBLE');
+    const nextDay = '2027-03-11T10:00:00Z';
+    expectError(
+      await approve(await Caller.signIn('noah', nextDay), id, nextDay),
+      422,
+      'CONSENT_EXPIRED',
+    );
+    expect((await nora.get<CaseDto>(`/cases/${id}`)).body).toMatchObject({
+      status: 'PENDING',
+      approvals: [{ by: NADIA }],
+    });
+  });
+
+  it('never count the one who created the case, who then waits for more approvers', async () => {
+    const { id } = (await nadia.create(LARGE)).body;
+    expect((await approve(noah, id)).body.status).toBe('PENDING');
+    expectError(await approve(nadia, id), 403, 'OWN_CASE');
+    expectError(await approve(noah, id), 409, 'ALREADY_APPROVED');
+    expect((await nadia.get<CaseDto>(`/cases/${id}`)).body.status).toBe('PENDING');
+  });
+
+  it('are not waited for after one rejection or a cancellation', async () => {
+    for (const end of [
+      () => noah.post(`/cases/case-0001/reject`, { reason: 'No' }),
+      () => nadia.post(`/cases/case-0002/reject`, { reason: 'On second thoughts' }),
+      () => nora.post(`/cases/case-0003/cancel`),
+    ]) {
+      const { id } = (await nora.create(LARGE)).body;
+      await approve(nadia, id);
+      expect((await end()).status).toBe(200);
+      expectError(await approve(noah, id), 409, 'INVALID_STATE');
+      expect((await nora.get<CaseDto>(`/cases/${id}`)).body.approvals).toHaveLength(1);
+    }
+  });
+
+  it('may come at the same moment, but one person counts once', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const { id } = (await nora.create(LARGE)).body;
+      const answers = await Promise.all([approve(nadia, id), approve(noah, id)]);
+      expect(statuses(answers)).toEqual([200, 200]);
+      expect((await nora.get<CaseDto>(`/cases/${id}`)).body.status).toBe('APPROVED');
+
+      const other = (await nora.create(LARGE)).body.id;
+      const same = await Promise.all([1, 2, 3].map(() => approve(nadia, other)));
+      expect(statuses(same)).toEqual([200, 409, 409]);
+      expect((await nora.get<CaseDto>(`/cases/${other}`)).body.status).toBe('PENDING');
+    }
+  });
+});
+
+describe('settling in parts', () => {
+  const settle = (caller: Caller, id: string, body: object, at?: string) =>
+    caller.post<CaseDto>(`/cases/${id}/settle`, body, at);
+
+  it('adds up to the amount and never to more', async () => {
+    const { id } = (await nora.create(SMALL)).body;
+    const first = await settle(nora, id, { amount: '40000.5', reference: 'A' });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ status: 'PARTIALLY_SETTLED', settledAmount: '40000.50' });
+    expectError(
+      await settle(nora, id, { amount: '59999.51', reference: 'B' }),
+      422,
+      'SETTLEMENT_TOO_LARGE',
+    );
+    await settle(niels, id, { amount: '0.01', reference: 'B' }, '2027-03-10T10:00:00Z');
+    const last = (await settle(nadia, id, { reference: 'C' })).body;
+    expect(last).toMatchObject({ status: 'SETTLED', settledAmount: '100000.00' });
+    expect(last.settlements).toEqual([
+      { amount: '40000.50', reference: 'A', at: ISO_NOW, by: NORA },
+      {
+        amount: '0.01',
+        reference: 'B',
+        at: '2027-03-10T10:00:00.000Z',
+        by: { id: 'user-niels', name: 'Niels Aro' },
+      },
+      { amount: '59999.49', reference: 'C', at: ISO_NOW, by: NADIA },
+    ]);
+    expect(last.events.slice(1).map((e) => [e.type, e.note])).toEqual([
+      ['SETTLED', 'A'],
+      ['SETTLED', 'B'],
+      ['SETTLED', 'C'],
+    ]);
+    expectError(await settle(nora, id, { amount: '0.01', reference: 'D' }), 409, 'INVALID_STATE');
+  });
+
+  it('refuses what is not an amount or has no reference', async () => {
+    const { id } = (await nora.create(SMALL)).body;
+    for (const amount of ['0', '-1', '1.001', '', 'x', 5, null]) {
+      expectError(await settle(nora, id, { amount, reference: 'x' }), 400, 'VALIDATION_ERROR');
+    }
+    expectError(await settle(nora, id, { amount: '1' }), 400, 'VALIDATION_ERROR');
+    expectError(
+      await settle(nora, id, { amount: '100000.01', reference: 'x' }),
+      422,
+      'SETTLEMENT_TOO_LARGE',
+    );
+    // The state comes before the amount.
+    const pending = (await nora.create()).body.id;
+    expectError(
+      await settle(nora, pending, { amount: '600000.01', reference: 'x' }),
+      409,
+      'INVALID_STATE',
+    );
+  });
+
+  it('ends the time in which the case could be cancelled', async () => {
+    const { id } = (await nora.create(SMALL)).body;
+    await settle(nora, id, { amount: '1', reference: 'x' });
+    for (const caller of [nora, nadia]) {
+      const { message } = expectError(
+        await caller.post(`/cases/${id}/cancel`),
+        409,
+        'INVALID_STATE',
+      );
+      expect(message).toContain('partially settled');
+    }
+    expectError(await niels.post(`/cases/${id}/cancel`), 403, 'FORBIDDEN');
+  });
+
+  it('holds when many settle at the same moment', async () => {
+    const { id } = (await nora.create(SMALL)).body;
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        settle(i % 2 ? nora : nadia, id, { amount: '30000', reference: `R${i}` }),
+      ),
+    );
+    expect(statuses(answers)).toEqual([200, 200, 200, ...Array<number>(9).fill(422)]);
+    const rest = await Promise.all(
+      [nora, niels].map((caller) => settle(caller, id, { reference: 'rest' })),
+    );
+    expect(statuses(rest)).toEqual([200, 409]);
+    expect((await nora.get<CaseDto>(`/cases/${id}`)).body).toMatchObject({
+      status: 'SETTLED',
+      settledAmount: '100000.00',
+    });
   });
 });

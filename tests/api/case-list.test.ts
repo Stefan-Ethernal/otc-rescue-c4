@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { CaseDto } from '../../shared/contract';
 import { Caller, expectError, NOW, reset, useServer } from '../support/client';
 
 useServer('case_list', 3104);
@@ -60,6 +61,31 @@ describe('the list', () => {
     expect(await ids('', adam)).toHaveLength(4);
   });
 
+  it('shows approvals and settlements, and finds what is settled in part', async () => {
+    const nadia = await Caller.signIn('nadia');
+    const large = (await nora.create({ amount: '2000000' })).body.id;
+    const small = (await nora.create(SMALL)).body.id;
+    await nadia.post(`/cases/${large}/approve`);
+    await nora.post(`/cases/${small}/settle`, { amount: '1', reference: 'A' });
+    await nora.post(`/cases/${small}/settle`, { amount: '2.50', reference: 'B' });
+
+    const { items } = await nora.cases();
+    for (const item of items) {
+      const { events, ...summary } = (await nora.get<CaseDto>(`/cases/${item.id}`)).body;
+      expect(events).toHaveLength(item.id === large ? 2 : 3);
+      expect(item).toEqual(summary);
+    }
+    expect(items[0]).toMatchObject({ id: small, settledAmount: '3.50', approvalsNeeded: 0 });
+    expect(items[1]).toMatchObject({ approvals: [{ by: { name: 'Nadia Berg' } }] });
+
+    const partial = 'status=PARTIALLY_SETTLED';
+    expect((await nora.cases(partial)).items.map((c) => c.id)).toEqual([small]);
+    const { text } = await nora.get<string>(`/cases/export?${partial}`);
+    expect(text.split('\r\n')[1]).toBe(
+      `${small},${ISO_NOW},PARTIALLY_SETTLED,Copperfield Assets,BUY,BTC,EUR,100000.00,Quarry Lane Markets,0.50,500.00,Nora Lind,B,3.50`,
+    );
+  });
+
   it('refuses a query that is not valid', async () => {
     for (const query of [
       'status=pending',
@@ -80,7 +106,7 @@ describe('the list', () => {
 
 describe('the export', () => {
   const HEADER =
-    'id,createdAt,status,client,side,asset,currency,amount,desk,feePct,feeAmount,createdBy,note';
+    'id,createdAt,status,client,side,asset,currency,amount,desk,feePct,feeAmount,createdBy,note,settledAmount';
 
   it('holds the whole list as it is narrowed', async () => {
     for (let i = 0; i < 25; i += 1) await nora.create(SMALL);
@@ -91,7 +117,7 @@ describe('the export', () => {
     expect(lines).toHaveLength(27);
     expect(lines[0]).toBe(HEADER);
     expect(lines[1]).toBe(
-      `case-0025,${ISO_NOW},APPROVED,Copperfield Assets,BUY,BTC,EUR,100000.00,Quarry Lane Markets,0.50,500.00,Nora Lind,`,
+      `case-0025,${ISO_NOW},APPROVED,Copperfield Assets,BUY,BTC,EUR,100000.00,Quarry Lane Markets,0.50,500.00,Nora Lind,,0.00`,
     );
     expect((await nora.get<string>('/cases/export?q=case-0007')).text.split('\r\n')).toHaveLength(
       3,
@@ -109,6 +135,6 @@ describe('the export', () => {
     await nora.post(`/cases/${id}/settle`, { reference: '+1,2' });
     const { text } = await nora.get<string>('/cases/export');
     expect(text).toContain(`,"'=HYPERLINK(""x"")",`);
-    expect(text).toContain(`,"'+1,2"\r\n`);
+    expect(text).toContain(`,"'+1,2",100000.00\r\n`);
   });
 });

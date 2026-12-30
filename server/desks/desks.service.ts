@@ -24,18 +24,19 @@ export class DesksService {
     return toDeskDto(desk);
   }
 
-  /** What the open cases of both teams in a currency add up to, in cents, per desk. */
+  /** What is not settled yet of the open cases of both teams in a currency, in cents, per desk. */
   async openCents(db: Db, currency: string, exceptCaseId?: string): Promise<Map<string, bigint>> {
     const sums = await db.case.groupBy({
       by: ['deskId'],
       where: {
         currency,
-        status: { in: ['PENDING', 'APPROVED'] },
+        status: { in: ['PENDING', 'APPROVED', 'PARTIALLY_SETTLED'] },
         ...(exceptCaseId ? { id: { not: exceptCaseId } } : {}),
       },
-      _sum: { amount: true },
+      _sum: { amount: true, settledAmount: true },
     });
-    return new Map(sums.map((s) => [s.deskId, hundredths(s._sum.amount?.toFixed(2) ?? '0')]));
+    const cents = (sum: Prisma.Decimal | null) => hundredths(sum?.toFixed(2) ?? '0');
+    return new Map(sums.map((s) => [s.deskId, cents(s._sum.amount) - cents(s._sum.settledAmount)]));
   }
 }
 

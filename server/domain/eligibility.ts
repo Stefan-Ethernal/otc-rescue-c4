@@ -4,6 +4,7 @@ import {
   type EligibleDesk,
   type IneligibilityReason,
   type IneligibleDesk,
+  SECOND_APPROVAL_THRESHOLD,
 } from '../../shared/contract.js';
 import { feeOf, formatHundredths, hundredths } from './money.js';
 
@@ -13,13 +14,16 @@ export interface Trade {
   jurisdiction: string;
 }
 
-export function needsApproval(amountCents: bigint): boolean {
-  return amountCents > hundredths(APPROVAL_THRESHOLD);
+/** How many different people have to approve a trade of this amount: 0, 1 or 2. */
+export function approvalsNeeded(amountCents: bigint): number {
+  return [APPROVAL_THRESHOLD, SECOND_APPROVAL_THRESHOLD].filter(
+    (threshold) => amountCents > hundredths(threshold),
+  ).length;
 }
 
 /**
  * Every reason why the desk cannot take the trade, in the order of the specification; none when it can.
- * `openCents` is what the desk's other open cases in the currency of the trade add up to.
+ * `openCents` is what is not settled yet of the desk's other open cases in the currency of the trade.
  */
 export function reasonsAgainst(
   desk: DeskDto,

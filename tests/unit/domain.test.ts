@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isCalendarDay, isConsentValid } from '../../server/domain/consent';
-import { compareDesks, needsApproval, reasonsAgainst } from '../../server/domain/eligibility';
+import { approvalsNeeded, compareDesks, reasonsAgainst } from '../../server/domain/eligibility';
 import { feeOf, formatHundredths, parseAmount } from '../../server/domain/money';
 import { parseIsoTime } from '../../server/domain/time';
 import type { DeskDto } from '../../shared/contract';
@@ -43,9 +43,11 @@ describe('money', () => {
     expect(feeOf(cents('600000.00'), 40n)).toBe(240000n);
   });
 
-  it('asks for an approval only above 500,000.00', () => {
-    expect(needsApproval(cents('500000.00'))).toBe(false);
-    expect(needsApproval(cents('500000.01'))).toBe(true);
+  it('asks for one approval above 500,000.00 and for two above 1,500,000.00', () => {
+    expect(approvalsNeeded(cents('500000.00'))).toBe(0);
+    expect(approvalsNeeded(cents('500000.01'))).toBe(1);
+    expect(approvalsNeeded(cents('1500000.00'))).toBe(1);
+    expect(approvalsNeeded(cents('1500000.01'))).toBe(2);
   });
 });
 

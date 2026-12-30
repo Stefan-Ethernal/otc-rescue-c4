@@ -7,6 +7,7 @@ import {
   type ClientDto,
   type DeskDto,
   type EligibleDesk,
+  SECOND_APPROVAL_THRESHOLD,
   SIDES,
   type TradeRequest,
 } from '../../../shared/contract';
@@ -297,6 +298,7 @@ function ConfirmDialog({
     },
   });
 
+  const needsTwo = Number(request.amount) > Number(SECOND_APPROVAL_THRESHOLD);
   const needsApproval = Number(request.amount) > Number(APPROVAL_THRESHOLD);
   const { error } = create;
   const reasons = error instanceof ApiError ? error.reasons : [];
@@ -316,9 +318,11 @@ function ConfirmDialog({
       />
       {!error && (
         <Notice kind="info">
-          {needsApproval
-            ? `Amounts above ${formatAmount(APPROVAL_THRESHOLD)} need an approval. The case waits until an approver of your team, other than you, has decided.`
-            : 'No approval is needed. The case can be settled right away.'}
+          {needsTwo
+            ? `Amounts above ${formatAmount(SECOND_APPROVAL_THRESHOLD)} need two approvals. The case waits until two approvers of your team, other than you, have approved it.`
+            : needsApproval
+              ? `Amounts above ${formatAmount(APPROVAL_THRESHOLD)} need an approval. The case waits until an approver of your team, other than you, has decided.`
+              : 'No approval is needed. The case can be settled right away.'}
         </Notice>
       )}
       {error && (

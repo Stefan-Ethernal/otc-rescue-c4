@@ -11,7 +11,14 @@ export type Side = (typeof SIDES)[number];
 export const ASSETS = ['BTC', 'ETH', 'USDC'] as const;
 export type Asset = (typeof ASSETS)[number];
 
-export const CASE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'SETTLED', 'CANCELLED'] as const;
+export const CASE_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+  'PARTIALLY_SETTLED',
+  'SETTLED',
+  'CANCELLED',
+] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 
 export type CaseEventType = 'CREATED' | 'APPROVED' | 'REJECTED' | 'SETTLED' | 'CANCELLED';
@@ -36,8 +43,10 @@ export type ErrorCode =
   | 'OWN_CASE'
   | 'NOT_FOUND'
   | 'INVALID_STATE'
+  | 'ALREADY_APPROVED'
   | 'CONSENT_EXPIRED'
   | 'DESK_INELIGIBLE'
+  | 'SETTLEMENT_TOO_LARGE'
   | 'IMPORT_INVALID'
   | 'TOO_MANY_ATTEMPTS'
   | 'INTERNAL_ERROR';
@@ -133,6 +142,18 @@ export interface CaseEventDto {
   note: string | null;
 }
 
+export interface ApprovalDto {
+  by: PersonRef;
+  at: string;
+}
+
+export interface SettlementDto {
+  amount: string;
+  reference: string;
+  at: string;
+  by: PersonRef;
+}
+
 export interface CaseSummaryDto {
   id: string;
   status: CaseStatus;
@@ -149,6 +170,11 @@ export interface CaseSummaryDto {
   feeAmount: string;
   createdAt: string;
   createdBy: PersonRef;
+  /** By the amount alone. A case approved under an older rule may have fewer approvals and is approved all the same. */
+  approvalsNeeded: number;
+  approvals: ApprovalDto[];
+  settledAmount: string;
+  settlements: SettlementDto[];
 }
 
 export interface CaseDto extends CaseSummaryDto {
@@ -174,6 +200,9 @@ export interface ImportLineError {
 
 /** An amount above this needs an approval, whatever the currency. */
 export const APPROVAL_THRESHOLD = '500000.00';
+
+/** An amount above this needs two approvals, by two people. */
+export const SECOND_APPROVAL_THRESHOLD = '1500000.00';
 
 /** The longest reason or reference a person may write. */
 export const NOTE_MAX_LENGTH = 500;

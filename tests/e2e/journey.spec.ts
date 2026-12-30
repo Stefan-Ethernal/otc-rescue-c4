@@ -55,7 +55,7 @@ test('a trade is rescued: request, approval, settlement', async ({ page, browser
   await page.getByRole('dialog').getByRole('button', { name: 'Settle' }).click();
   await expect(page.getByText('The case is settled.')).toBeVisible();
 
-  const history = page.getByRole('listitem');
+  const history = page.locator('.history').getByRole('listitem');
   await expect(history).toHaveCount(3);
   await expect(history.nth(0)).toContainText('10 Mar 2027, 09:00 UTC');
   await expect(history.nth(1)).toContainText('Nadia Berg');

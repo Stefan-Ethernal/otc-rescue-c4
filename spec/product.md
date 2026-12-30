@@ -14,7 +14,7 @@ Everybody signs in with an e-mail address and a password.
 | Role | May |
 | --- | --- |
 | Trader | see the clients and cases of the own team, create cases, settle them, cancel the ones they created |
-| Approver | everything a trader may; also approve, reject and cancel any case of the own team, but never approve or reject a case they created |
+| Approver | everything a trader may; also approve, reject and, while that is possible, cancel any case of the own team, but never approve or reject a case they created |
 | Administrator | see all clients and cases of both teams and import clients; nothing else |
 
 - A session ends 8 hours after signing in, or when the person signs out. After that it is of no use to anyone.
@@ -35,8 +35,8 @@ for these reasons, given in this order:
 5. `NO_AGREEMENT`: we have no agreement with the desk.
 6. `PAST_CUTOFF`: in the desk's timezone it is at or after the desk's `cutoff`, or a Saturday or Sunday.
 7. `OPEN_LIMIT_REACHED`: with this trade, the desk's open cases in this currency would come to more than its
-   `openLimit`. Open cases are the pending and the approved ones, of both teams together: the desk sees us as
-   one firm. Coming to exactly the limit is fine.
+   `openLimit`. Open cases are the pending, the approved and the partially settled ones, of both teams together: the
+   desk sees us as one firm. Of a partially settled case only what is not settled yet counts. Coming to exactly the limit is fine.
 
 The numbers of a desk apply in the currency of the trade; nothing is converted.
 
@@ -51,15 +51,21 @@ can be requested; the client is still shown, with the reason.
 
 - The trader picks a desk and confirms. Everything is checked again at that moment.
 - An amount above 500,000.00 needs an approval: the case starts as `PENDING`. Any other starts as `APPROVED`.
+- An amount above 1,500,000.00 needs two approvals, by two different approvers, neither of whom created the case. After the
+  first one the case is still `PENDING`. When a team has too few approvers for a case, the case waits until it has them.
+  A case that was approved when one approval was enough stays approved.
 - An approval counts only when the trade could still be done at that moment: the consent and the desk are checked again.
   If they do not allow it, the case stays pending and the approver learns why.
-- A rejection needs a reason.
-- An approved case is settled with the reference of the settlement. Then it is `SETTLED`.
-- A pending or an approved case can be cancelled, with a reason if there is one.
+- A rejection needs a reason. One is enough to end the case, also after the first of two approvals.
+- An approved case is settled, as a whole or in parts. Each settlement has an amount and a reference. Until the settlements
+  reach the amount of the case, it is `PARTIALLY_SETTLED`; then it is `SETTLED`. They never come to more than that amount.
+- A pending or an approved case can be cancelled, with a reason if there is one. A partially settled one cannot.
 - `REJECTED`, `SETTLED` and `CANCELLED` are final.
-- Nobody can create a case twice by accident, whatever happens to the network or the button. Two people
-  who act on one case at the same moment cannot both succeed, and the desk's limit holds then too.
+- Nobody can create a case twice by accident, whatever happens to the network or the button. When two
+  people act on one case at the same moment, the second succeeds only if the case, as the first has left it, still allows it:
+  two approvers may both count, and so may two settlements that fit. The desk's limit holds then too.
 - Every case shows its whole history: what happened, when, who did it, and what they wrote.
+- People see at a glance who has approved, what is still missing, how much is settled and how much is left.
 
 ## Screens
 

@@ -24,7 +24,7 @@ test('a lost answer and an impatient finger create one case, not two', async ({ 
   await page.reload();
   await page.getByRole('button', { name: 'Choose Saltmarsh Brokerage' }).click();
   await page.getByRole('button', { name: 'Create the case' }).click();
-  await expect(page.getByText('EUR 251,111.11').or(page.getByText('USD 251,111.11'))).toBeVisible();
+  await expect(page.locator('.case-amount')).toContainText('USD 251,111.11');
   await expect(page).toHaveURL(/case-\d+$/);
 
   const answer = await page.request.get('/api/cases?q=kestrel&pageSize=100');
