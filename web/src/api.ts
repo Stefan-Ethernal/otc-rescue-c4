@@ -101,7 +101,8 @@ export const api = {
   case: (id: string) => get<CaseDto>(casePath(id)),
   approve: (id: string) => post<CaseDto>(`${casePath(id)}/approve`),
   reject: (id: string, reason: string) => post<CaseDto>(`${casePath(id)}/reject`, { reason }),
-  settle: (id: string, reference: string) => post<CaseDto>(`${casePath(id)}/settle`, { reference }),
+  settle: (id: string, amount: string, reference: string) =>
+    post<CaseDto>(`${casePath(id)}/settle`, { amount, reference }),
   cancel: (id: string, reason?: string) =>
     post<CaseDto>(`${casePath(id)}/cancel`, reason ? { reason } : {}),
 };

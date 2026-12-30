@@ -22,6 +22,7 @@ const EXPORT_COLUMNS = [
   'feeAmount',
   'createdBy',
   'note',
+  'settledAmount',
 ];
 
 interface ExportRow {
@@ -38,6 +39,7 @@ interface ExportRow {
   feeAmount: string;
   createdBy: string;
   note: string | null;
+  settledAmount: string;
 }
 
 /** Reading cases: one, a page of the list, and the export. */
@@ -77,7 +79,8 @@ export class CaseQueriesService {
     const rows = await this.prisma.$queryRaw<ExportRow[]>`
       SELECT c.id, c.created_at AS "createdAt", c.status::text, client.name AS client, c.side::text, c.asset::text,
              c.currency, c.amount::text, desk.name AS desk, c.fee_pct::text AS "feePct",
-             c.fee_amount::text AS "feeAmount", creator.name AS "createdBy", last_event.note
+             c.fee_amount::text AS "feeAmount", creator.name AS "createdBy", last_event.note,
+             c.settled_amount::text AS "settledAmount"
       FROM trade_case c
       JOIN client ON client.id = c.client_id
       JOIN desk ON desk.id = c.desk_id
@@ -102,6 +105,7 @@ export class CaseQueriesService {
         row.feeAmount,
         spreadsheetText(row.createdBy),
         spreadsheetText(row.note ?? ''),
+        row.settledAmount,
       ]),
     );
     return csvLine(EXPORT_COLUMNS) + lines.join('');

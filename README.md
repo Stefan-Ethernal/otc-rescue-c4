@@ -19,6 +19,17 @@ pnpm db:reset   # creates the schema, EMPTIES every table and loads spec/seed.js
 pnpm start      # builds, migrates and serves everything on http://localhost:3000
 ```
 
+To install a new version over an older one, stop the server, make a backup of the database (`pg_dump`), then:
+
+```sh
+git pull
+pnpm install
+pnpm db:migrate # brings the database up to the new version and keeps its data; does nothing when it is up to date
+pnpm start      # would migrate as well
+```
+
+Never run `pnpm db:reset` there. The old version cannot settle cases in the new database, so do not let it run on.
+
 Sign in for example as `nora.lind@otc.example` / `nora-demo` (trader), `nadia.berg@otc.example` / `nadia-demo` (approver)
 or `adam.frost@otc.example` / `adam-demo` (administrator).
 
@@ -73,6 +84,9 @@ What to know before changing something:
   the body is even parsed; that is why Nest's body parser is off and `@JsonBody` parses it.
 - **Races** are settled by locks in the database: a request id by an advisory lock, a desk's limit by locking the
   desk's row, a case by locking its row. Anything new that changes a case goes through `CasesService.change`.
+- **Approvals and settlements** are events of the case (`case_event`), not tables of their own. `trade_case.settled_amount` is
+  the sum of the settlements; check constraints tie it to the status.
 - **A new migration**: change `prisma/schema.prisma`, then `pnpm exec prisma migrate dev --name what-changes`. It is applied by
-  `pnpm start` and `pnpm db:reset`.
+  `pnpm db:migrate`, `pnpm start` and `pnpm db:reset`. Never change one that was delivered. `tests/api/upgrade.test.ts` runs them
+  all on a database that version 1.0.0 made.
 - **A new desk or user** is data, not code. There is no screen for it yet.

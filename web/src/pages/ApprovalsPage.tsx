@@ -1,7 +1,12 @@
 import { useSearchParams } from 'react-router';
-import type { CaseSummaryDto } from '../../../shared/contract';
+import {
+  APPROVAL_THRESHOLD,
+  type CaseSummaryDto,
+  SECOND_APPROVAL_THRESHOLD,
+} from '../../../shared/contract';
 import { CaseTable } from '../components/CaseTable';
 import { Empty, LoadError, Loading, PageHeader, Pagination } from '../components/ui';
+import { formatAmount } from '../format';
 import { useCases } from '../queries';
 import { useUser } from '../session';
 
@@ -12,13 +17,15 @@ export function ApprovalsPage() {
   const { data, error, refetch } = useCases({ status: 'PENDING', page });
 
   const isOwn = (c: CaseSummaryDto) => c.createdBy.id === user.id;
-  const toDecide = data?.items.filter((c) => !isOwn(c)) ?? [];
+  const isApproved = (c: CaseSummaryDto) => c.approvals.some((a) => a.by.id === user.id);
+  const toDecide = data?.items.filter((c) => !isOwn(c) && !isApproved(c)) ?? [];
+  const approved = data?.items.filter(isApproved) ?? [];
   const own = data?.items.filter(isOwn) ?? [];
   return (
     <>
       <PageHeader
         title="Approvals"
-        intro="Cases above 500,000.00 wait here for an approver. Open one to approve or reject it."
+        intro={`Cases above ${formatAmount(APPROVAL_THRESHOLD)} wait here for an approver, those above ${formatAmount(SECOND_APPROVAL_THRESHOLD)} for two. Open one to approve or reject it.`}
       />
       {error && !data ? (
         <LoadError error={error} retry={() => void refetch()} />
@@ -31,11 +38,20 @@ export function ApprovalsPage() {
           ) : (
             <Empty
               title={
-                data.total > own.length ? 'Nothing for you on this page.' : 'Nothing waits for you.'
+                data.total > own.length + approved.length
+                  ? 'Nothing for you on this page.'
+                  : 'Nothing waits for you.'
               }
             >
               <p>New cases that need an approval appear here by themselves.</p>
             </Empty>
+          )}
+          {approved.length > 0 && (
+            <section className="section">
+              <h2>Approved by you</h2>
+              <p className="muted">These wait for the approval of another approver of your team.</p>
+              <CaseTable cases={approved} />
+            </section>
           )}
           {own.length > 0 && (
             <section className="section">

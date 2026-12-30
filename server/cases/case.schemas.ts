@@ -5,17 +5,19 @@ import { parseAmount } from '../domain/money.js';
 
 const id = storableText.min(1, 'is missing');
 
+const amount = z
+  .string('must be a text')
+  .refine(
+    (s) => parseAmount(s) !== null,
+    'must be more than zero, with up to 12 digits and up to two decimals',
+  );
+
 export const tradeRequest = z.object({
   clientId: id,
   side: z.enum(SIDES, `must be one of ${SIDES.join(', ')}`),
   asset: z.enum(ASSETS, `must be one of ${ASSETS.join(', ')}`),
   currency: z.string('must be a text').regex(/^[A-Z]{3}$/, 'must be three capital letters'),
-  amount: z
-    .string('must be a text')
-    .refine(
-      (s) => parseAmount(s) !== null,
-      'must be more than zero, with up to 12 digits and up to two decimals',
-    ),
+  amount,
 });
 
 export const createCaseRequest = tradeRequest.extend({
@@ -31,7 +33,7 @@ const note = storableText
   .refine((s) => [...s].length <= NOTE_MAX_LENGTH, `may have up to ${NOTE_MAX_LENGTH} characters`);
 
 export const rejectRequest = z.object({ reason: note });
-export const settleRequest = z.object({ reference: note });
+export const settleRequest = z.object({ amount: amount.optional(), reference: note });
 export const cancelRequest = z.object({ reason: note.optional() });
 
 export const caseFilter = z.object({
@@ -55,5 +57,6 @@ export const caseListQuery = caseFilter.extend({
 
 export type TradeRequestBody = z.output<typeof tradeRequest>;
 export type CreateCaseBody = z.output<typeof createCaseRequest>;
+export type SettleBody = z.output<typeof settleRequest>;
 export type CaseFilter = z.output<typeof caseFilter>;
 export type CaseListQuery = z.output<typeof caseListQuery>;
