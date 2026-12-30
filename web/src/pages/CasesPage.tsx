@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { CASE_STATUSES, type CaseStatus } from '../../../shared/contract';
+import { CASE_STATUSES } from '../../../shared/contract';
 import { api, type CaseFilter } from '../api';
 import { CaseTable } from '../components/CaseTable';
-import { Empty, LoadError, Loading, Notice, PageHeader, Pagination } from '../components/ui';
+import { Empty, Field, LoadError, Loading, Notice, PageHeader, Pagination } from '../components/ui';
 import { useCases, useDesks } from '../queries';
 import { useUser } from '../session';
 import { STATUS_WORDS } from '../words';
@@ -57,34 +57,38 @@ export function CasesPage() {
       </PageHeader>
       <div className="filters" role="search">
         <SearchField value={filter.q ?? ''} onChange={(q) => change({ q })} />
-        <label>
-          <span>Status</span>
-          <select
-            value={filter.status ?? ''}
-            onChange={(event) => change({ status: event.target.value })}
-          >
-            <option value="">All statuses</option>
-            {CASE_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_WORDS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Desk</span>
-          <select
-            value={filter.deskId ?? ''}
-            onChange={(event) => change({ deskId: event.target.value })}
-          >
-            <option value="">All desks</option>
-            {desks?.map((desk) => (
-              <option key={desk.id} value={desk.id}>
-                {desk.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label="Status">
+          {(ids) => (
+            <select
+              {...ids}
+              value={filter.status ?? ''}
+              onChange={(event) => change({ status: event.target.value })}
+            >
+              <option value="">All statuses</option>
+              {CASE_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {STATUS_WORDS[status]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Desk">
+          {(ids) => (
+            <select
+              {...ids}
+              value={filter.deskId ?? ''}
+              onChange={(event) => change({ deskId: event.target.value })}
+            >
+              <option value="">All desks</option>
+              {desks?.map((desk) => (
+                <option key={desk.id} value={desk.id}>
+                  {desk.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         {isNarrowed && (
           <button
             type="button"
@@ -143,15 +147,19 @@ function SearchField({ value, onChange }: { value: string; onChange: (q: string)
     return () => clearTimeout(timer);
   });
   return (
-    <label className="grow">
-      <span>Search</span>
-      <input
-        type="search"
-        placeholder="Case number or client"
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-      />
-    </label>
+    <div className="grow">
+      <Field label="Search">
+        {(ids) => (
+          <input
+            {...ids}
+            type="search"
+            placeholder="Case number or client"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        )}
+      </Field>
+    </div>
   );
 }
 

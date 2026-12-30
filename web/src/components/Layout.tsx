@@ -48,7 +48,7 @@ export function Layout() {
       <a className="skip-link" href="#content">
         Skip to the content
       </a>
-      <div className="sidebar">
+      <header className="sidebar">
         <div className="brand">
           <img src="/favicon.svg" alt="" width="28" height="28" /> OTC Rescue
         </div>
@@ -89,7 +89,7 @@ export function Layout() {
             </p>
           )}
         </div>
-      </div>
+      </header>
       <main id="content" tabIndex={-1}>
         <Outlet />
       </main>

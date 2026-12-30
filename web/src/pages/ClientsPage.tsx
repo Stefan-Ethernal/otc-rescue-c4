@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Empty, LoadError, Loading, PageHeader, Pagination } from '../components/ui';
+import { Empty, Field, LoadError, Loading, PageHeader, Pagination } from '../components/ui';
 import { formatDay } from '../format';
 import { useClients, useTeamName } from '../queries';
 import { useUser } from '../session';
@@ -36,18 +36,22 @@ export function ClientsPage() {
         )}
       </PageHeader>
       <div className="filters" role="search">
-        <label className="grow">
-          <span>Search</span>
-          <input
-            type="search"
-            placeholder="Name or id"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
+        <div className="grow">
+          <Field label="Search">
+            {(ids) => (
+              <input
+                {...ids}
+                type="search"
+                placeholder="Name or id"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+            )}
+          </Field>
+        </div>
       </div>
       {error && !data ? (
         <LoadError error={error} retry={() => void refetch()} />
@@ -66,7 +70,7 @@ export function ClientsPage() {
                   {isAdmin && <th>Team</th>}
                   <th>Jurisdiction</th>
                   <th>Consent</th>
-                  {!isAdmin && <th aria-label="Action" />}
+                  {!isAdmin && <th>Action</th>}
                 </tr>
               </thead>
               <tbody>

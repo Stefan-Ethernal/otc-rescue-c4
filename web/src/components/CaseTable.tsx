@@ -18,38 +18,32 @@ export function CaseTable({ cases }: { cases: CaseSummaryDto[] }) {
             <th>Case</th>
             <th>Status</th>
             <th>Client</th>
-            {isAdmin && <th>Team</th>}
-            <th>Trade</th>
             <th className="number">Amount</th>
+            <th>Trade</th>
             <th>Desk</th>
+            {isAdmin && <th>Team</th>}
             <th>Created</th>
           </tr>
         </thead>
         <tbody>
           {cases.map((c) => (
             <tr key={c.id} className="row-link">
-              <td data-label="Case">
+              <td>
                 <Link to={`/cases/${encodeURIComponent(c.id)}`}>{c.id}</Link>
               </td>
-              <td data-label="Status">
+              <td>
                 <StatusBadge status={c.status} />
               </td>
-              <td data-label="Client" className="strong wrap">
-                {c.clientName}
-              </td>
-              {isAdmin && <td data-label="Team">{teamName(c.teamId)}</td>}
-              <td data-label="Trade">
+              <td className="strong wrap">{c.clientName}</td>
+              <td className="number amount">{formatMoney(c.amount, c.currency)}</td>
+              <td className="nowrap">
                 {c.side === 'BUY' ? 'Buy' : 'Sell'} {c.asset}
               </td>
-              <td data-label="Amount" className="number">
-                {formatMoney(c.amount, c.currency)}
-              </td>
-              <td data-label="Desk">{c.deskName}</td>
-              <td data-label="Created">
-                <span>
-                  {formatTime(c.createdAt)}
-                  <small>by {c.createdBy.id === user.id ? 'you' : c.createdBy.name}</small>
-                </span>
+              <td>{c.deskName}</td>
+              {isAdmin && <td>{teamName(c.teamId)}</td>}
+              <td className="nowrap created">
+                {formatTime(c.createdAt)}
+                <small>by {c.createdBy.id === user.id ? 'you' : c.createdBy.name}</small>
               </td>
             </tr>
           ))}

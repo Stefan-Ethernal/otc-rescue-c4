@@ -405,7 +405,6 @@ textarea {
 
 .field > label,
 .field > legend,
-.filters label > span,
 .drop-zone > label {
   font-size: 0.87rem;
   font-weight: 600;
@@ -413,6 +412,7 @@ textarea {
 
 .field > legend {
   margin-bottom: 0.35rem;
+  padding: 0;
 }
 
 .hint {
@@ -479,9 +479,7 @@ textarea {
   margin-bottom: 1.1rem;
 }
 
-.filters label {
-  display: grid;
-  gap: 0.3rem;
+.filters > .field {
   min-width: 170px;
 }
 
@@ -712,8 +710,13 @@ td.number {
   overflow-wrap: anywhere;
 }
 
-.case-table td.wrap {
-  min-width: 9rem;
+.case-table th,
+.case-table td {
+  padding-inline: 0.7rem;
+}
+
+.case-table .nowrap {
+  white-space: nowrap;
 }
 
 .row-link {
@@ -899,6 +902,7 @@ td.number {
 }
 
 .desk-out ul {
+  list-style: disc;
   display: grid;
   gap: 0.25rem;
   padding-left: 1.1rem;
@@ -1309,6 +1313,45 @@ td.number {
     display: none;
   }
 
+  /* A case is a small card without labels: what it is and where it stands, then the trade. */
+  .case-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 1rem;
+    padding: 0.8rem 1rem;
+  }
+
+  .case-table td {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
+
+  .case-table td::before {
+    content: none;
+  }
+
+  .case-table td:nth-child(even) {
+    text-align: right;
+  }
+
+  .case-table .amount {
+    font-weight: 600;
+  }
+
+  .case-table .created {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 0.87rem;
+    text-align: left !important;
+  }
+
+  .case-table .created small {
+    display: inline;
+    margin-left: 0.3rem;
+    font-size: inherit;
+  }
+
   .row-action a {
     display: block;
     width: 100%;
@@ -1321,10 +1364,6 @@ td.number {
 }
 
 @media (width <= 480px) {
-  .account > div {
-    display: none;
-  }
-
   .page-actions {
     width: 100%;
   }
