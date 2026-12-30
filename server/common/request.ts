@@ -27,7 +27,7 @@ export function collectBody(): RequestHandler {
   const json = raw({ type: () => true, limit: JSON_LIMIT });
   const csv = raw({ type: () => true, limit: CSV_LIMIT });
   return (request: AppRequest, response: Response, next: NextFunction) => {
-    const collect = request.path === '/clients/import' ? csv : json;
+    const collect = request.path.startsWith('/clients/import') ? csv : json;
     collect(request, response, (error?: unknown) => {
       request.bodyError = error;
       next();
