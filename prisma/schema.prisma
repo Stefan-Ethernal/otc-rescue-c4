@@ -1,0 +1,195 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../server/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  TRADER
+  APPROVER
+  ADMIN
+
+  @@map("role")
+}
+
+enum Side {
+  BUY
+  SELL
+
+  @@map("side")
+}
+
+enum Asset {
+  BTC
+  ETH
+  USDC
+
+  @@map("asset")
+}
+
+enum CaseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SETTLED
+  CANCELLED
+
+  @@map("case_status")
+}
+
+enum CaseEventType {
+  CREATED
+  APPROVED
+  REJECTED
+  SETTLED
+  CANCELLED
+
+  @@map("case_event_type")
+}
+
+model Team {
+  id      String   @id
+  name    String
+  users   User[]
+  clients Client[]
+  cases   Case[]
+
+  @@map("team")
+}
+
+/// `email` is stored in lower case. `teamId` is null exactly for administrators (check constraint).
+model User {
+  id           String      @id
+  name         String
+  email        String      @unique
+  role         Role
+  teamId       String?     @map("team_id")
+  passwordHash String      @map("password_hash")
+  team         Team?       @relation(fields: [teamId], references: [id])
+  sessions     Session[]
+  cases        Case[]
+  events       CaseEvent[]
+
+  @@map("app_user")
+}
+
+/// Holds the hash of the token only, so that a copy of the table opens no session.
+model Session {
+  tokenHash  String   @id @map("token_hash")
+  userId     String   @map("user_id")
+  signedInAt DateTime @map("signed_in_at") @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([signedInAt])
+  @@map("session")
+}
+
+/// Wrong passwords in a row, per address as typed (lower case), whether or not the address exists.
+model SignInFailure {
+  email String @id
+  count Int
+
+  @@map("sign_in_failure")
+}
+
+/// One row per lock of an address. It holds for 15 minutes from `lockedAt`.
+model SignInLock {
+  id       Int      @id @default(autoincrement())
+  email    String
+  lockedAt DateTime @map("locked_at") @db.Timestamptz(3)
+
+  @@index([email, lockedAt])
+  @@map("sign_in_lock")
+}
+
+model Desk {
+  id           String        @id
+  name         String
+  min          Decimal       @db.Decimal(14, 2)
+  max          Decimal       @db.Decimal(14, 2)
+  currencies   String[]
+  perimeter    String[]
+  hasAgreement Boolean       @map("has_agreement")
+  timezone     String
+  /// Local time in `timezone`, `HH:MM`.
+  cutoff       String
+  openLimit    Decimal       @map("open_limit") @db.Decimal(14, 2)
+  feeTiers     DeskFeeTier[]
+  cases        Case[]
+
+  @@map("desk")
+}
+
+model DeskFeeTier {
+  deskId String  @map("desk_id")
+  upTo   Decimal @map("up_to") @db.Decimal(14, 2)
+  feePct Decimal @map("fee_pct") @db.Decimal(5, 2)
+  desk   Desk    @relation(fields: [deskId], references: [id])
+
+  @@id([deskId, upTo])
+  @@map("desk_fee_tier")
+}
+
+model Client {
+  id               String   @id
+  name             String
+  jurisdiction     String
+  consentExpiresOn DateTime @map("consent_expires_on") @db.Date
+  teamId           String   @map("team_id")
+  team             Team     @relation(fields: [teamId], references: [id])
+  cases            Case[]
+
+  @@index([teamId])
+  @@map("client")
+}
+
+/// `number` gives the id its digits and tells which of two cases with the same time came later.
+model Case {
+  id          String      @id
+  number      Int         @unique @default(autoincrement())
+  requestId   String      @map("request_id") @db.Uuid
+  status      CaseStatus
+  teamId      String      @map("team_id")
+  clientId    String      @map("client_id")
+  deskId      String      @map("desk_id")
+  side        Side
+  asset       Asset
+  currency    String
+  amount      Decimal     @db.Decimal(14, 2)
+  feePct      Decimal     @map("fee_pct") @db.Decimal(5, 2)
+  feeAmount   Decimal     @map("fee_amount") @db.Decimal(14, 2)
+  createdAt   DateTime    @map("created_at") @db.Timestamptz(3)
+  createdById String      @map("created_by_id")
+  team        Team        @relation(fields: [teamId], references: [id])
+  client      Client      @relation(fields: [clientId], references: [id])
+  desk        Desk        @relation(fields: [deskId], references: [id])
+  createdBy   User        @relation(fields: [createdById], references: [id])
+  events      CaseEvent[]
+
+  @@unique([createdById, requestId])
+  @@index([teamId, createdAt(sort: Desc), number(sort: Desc)])
+  @@index([createdAt(sort: Desc), number(sort: Desc)])
+  @@index([deskId, currency, status])
+  @@index([clientId])
+  @@map("trade_case")
+}
+
+/// The history of a case. Rows are only ever added; `id` gives their order.
+model CaseEvent {
+  id     Int           @id @default(autoincrement())
+  caseId String        @map("case_id")
+  type   CaseEventType
+  at     DateTime      @db.Timestamptz(3)
+  byId   String        @map("by_id")
+  note   String?
+  case   Case          @relation(fields: [caseId], references: [id])
+  by     User          @relation(fields: [byId], references: [id])
+
+  @@index([caseId, id])
+  @@map("case_event")
+}
